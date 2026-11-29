@@ -1,10 +1,10 @@
 # Plano Técnico de Implementação e Verificação — Fase 2a (Protocolo Fable / IDD)
 
-**Data de emissão:** 2026-11-01  
-**Autor das decisões:** Eliézer Rosa (decisões registradas em 2026-11-01)  
+**Data de emissão:** 2026-11-01 · **Revisão curatorial:** 2026-11-29 (estratificação em Trilha Estrutural vs. Aspectos Complementares Mantidos)  
+**Autor das decisões:** Eliézer Rosa (decisões registradas em 2026-11-01; revisão solicitada em 2026-11-29)  
 **Auditor e planejador técnico:** Engenheiro Sênior e Revisor Técnico Independente (Fable)  
 **Escopo auditado:** Repositório `idd-ide`, branch `feat/fusao-v2-e-honestidade`  
-**Base de referência:** `docs/fable/00-evidencias.md` e `docs/fable/01-incongruencias.md`
+**Base de referência:** `docs/fable/00-evidencias.md`, `docs/fable/01-incongruencias.md` e `docs/VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md`
 
 ---
 
@@ -20,19 +20,38 @@ Este plano operacionaliza as decisões formais do autor para sanar as 13 incongr
 
 ---
 
-## 2. Matriz de Entregas Atômicas Sequenciais (E01 a E09)
+## 2. Matriz Estratificada de Entregas Atômicas (Revisão Curatorial 2026-11-29)
 
-| Entrega | Título da Entrega | Incongruências | Ferramenta Matemática | Status |
+À luz do veredito de curadoria acadêmica ([`docs/VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md`](../VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md)), o plano preserva **todas** as entregas originais (`E01`–`E09`), mas separa explicitamente:
+
+- **Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma IDD (Motor Genérico):** componentes independentes de qualquer aplicativo de exemplo, sem os quais os postulados `P1`–`P6` e o eixo de confiança `IA × GitHub × Backend` não se sustentam em código duro.
+- **Trilha B — Aspectos Outros Mantidos no Plano:** corpo de prova empírico em caso piloto (`racha-conta`), integração complementar com ferramenta externa (`graphify` open source) e recalibração conceitual/fronteira Frontend.
+
+### 2.1 Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma (Motor Genérico)
+
+| Entrega | Título da Entrega | Postulados / Achados | Ferramenta Matemática / Mecanismo | Status |
 | :---: | :--- | :---: | :--- | :---: |
-| **E01** | Integridade Criptográfica e Procedência de Decisões | I10 | SHA-256 (Hashing canônico) | `[x] Aprovada` |
-| **E02** | Desambiguação do Extrator AST e Suporte a Getters/Setters | I11, I12 | TypeScript Compiler API (AST) | `[x] Aprovada` |
-| **E03** | Correção do Gerador LLM e Resolução Coesa no Verificador | I3, I4, I6, I13 | TypeScript AST + Serialização Canônica | `[x] Aprovada` |
-| **E04** | Implementação Canônica do Domínio Racha de Conta Pix | I1, I2 | Aritmética Modular Inteira (Rodízio) | `[ ] Pendente` |
-| **E05** | Verificação Formal e Execução de Invariantes | I5 | fast-check + SMT Z3 (UNSAT) | `[ ] Pendente` |
-| **E06** | Dualidade SHALA: Modo Heurístico e Entropia Semântica Deep | I7 | Entropia de Shannon (Farquhar 2024) | `[ ] Pendente` |
-| **E07** | Compilador DAV e Motor de Fé Bayesiana | I8 | Modelo Beta-Binomial Conjugado | `[ ] Pendente` |
-| **E08** | Rastreabilidade Estrutural com Graphify Open Source | I11 | Teoria dos Grafos (Bijeção Estrutural) | `[ ] Pendente` |
-| **E09** | Automação de CI/CD e Portões Determinísticos | I9 | Autômato Finito Determinístico | `[ ] Pendente` |
+| **E01** | Integridade Criptográfica e Procedência de Decisões Humanas | P2 · I10 | SHA-256 (Hashing canônico) | `[x] Aprovada` |
+| **E02** | Desambiguação do Extrator AST Próprio e Suporte a Getters/Setters | P3 (estrutural) · I11-parcial, I12 | TypeScript Compiler API (AST Graph + BFS) | `[x] Aprovada` |
+| **E03** | Correção do Gerador LLM v2 e Resolução Coesa/AST no Verificador | P1, P3 (estrutural) · I3, I4, I6, I13 | TypeScript AST escopada + Serialização Canônica | `[x] Aprovada` |
+| **E03.5** | Unificação da Fonte de Autoridade (CLI × ESLint × LSP) e Blindagem *Fail-Closed* IA/GitHub | P1, P2, P3 · **R1, R3** (Curadoria) | Bijeção `.intent.yaml`↔TSDoc + AST LSP + Fail-Closed | `[ ] Pendente` |
+| **E05 (Motor)** | Núcleo Genérico de Verificação Executável de Invariantes (PBT + SMT Z3) | P3 (negócio) · I5 | `fast-check` + SMT `z3-solver` (UNSAT QF_LIA) | `[ ] Pendente` |
+| **E06** | Dualidade SHALA: Modo 1 Heurístico Offline e Modo 2 Entropia Semântica Deep | P6 (semântico) · I7 | Entropia de Shannon (Farquhar et al., 2024) | `[ ] Pendente` |
+| **E07** | Compilador DAV e Motor de Fé Bayesiana (com proteção a não-estacionaridade) | P4, P5 · I8 | JSON Schema DAV + Beta-Binomial ($Q_{0.025}$ + decaimento) | `[ ] Pendente` |
+| **E09** | Esteira CI/CD Determinística no Servidor GitHub + `CODEOWNERS` (Raiz de Confiança) | P2, P3, P6 · I9, **R3** | Autômato Finito Determinístico + Controle de Acesso GitHub | `[ ] Pendente` |
+
+### 2.2 Trilha B — Aspectos Outros Mantidos (Caso Piloto, Ecossistema Externo e Recalibração)
+
+| Entrega | Categoria | Título da Entrega | Origem / Achados | Papel no Plano | Status |
+| :---: | :--- | :--- | :---: | :--- | :---: |
+| **E04** | Caso Piloto | Implementação Canônica do Domínio Racha de Conta Pix e Saneamento do Livro de Recusas | I1, I2 | Corpo de prova ponta-a-ponta do motor (não define o paradigma) | `[ ] Pendente` |
+| **E05 (Piloto)** | Caso Piloto | Suíte de Invariantes `INV-001`..`INV-005` e Prova Z3 do Rateio em `racha-conta` | I5 | Instanciação empírica do motor genérico de E05 sobre E04 | `[ ] Pendente` |
+| **E08** | Ecossistema Externo | Rastreabilidade Estrutural Complementar com `graphify` Open Source (v0.9.99) | I11 (externo) | Auditor externo opcional (degradação graciosa; não bloqueia motor nativo) | `[ ] Pendente` |
+| **E10** | Recalibração & UI | Recalibração Canônica do Enunciado e Fronteira Honesta Frontend/PWA | **R5** (Curadoria) | Alinhamento do Cânone (regenerabilidade/Backend×Frontend) + oráculo UI | `[ ] Pendente` |
+
+### 2.3 Fora do Escopo Fable Atual (Preservados no `docs/ROADMAP.md` como `🔭` / Fase 9)
+
+Permanecem registrados como agenda futura (sem misturar com o plano executável E01–E10): Track Cognitivo `.intent.md`, Git bimodal (`shadow/main`), Sagas com compensação em 4 fases, AST multi-linguagem fora de TypeScript/JavaScript (Python/Go/Rust/Java), Risk Dials em UI e IDE dedicada (fork Code-OSS).
 
 ---
 
@@ -40,15 +59,27 @@ Este plano operacionaliza as decisões formais do autor para sanar as 13 incongr
 
 ```mermaid
 flowchart TD
-    E01["E01: Criptografia SHA-256 em Decisões (I10)"] --> E02["E02: AST Próprio e Getters/Setters (I11, I12)"]
-    E02 --> E03["E03: Gerador LLM e Verificador Coeso (I3, I4, I6, I13)"]
-    E03 --> E04["E04: Domínio Canônico Racha de Conta Pix (I1, I2)"]
-    E04 --> E05["E05: Invariantes com fast-check e Z3 SMT (I5)"]
-    E04 --> E06["E06: SHALA Deep com Entropia Semântica (I7)"]
-    E04 --> E07["E07: Compilador DAV e Fé Bayesiana (I8)"]
-    E05 --> E08["E08: Rastreabilidade Graphify Open Source (I11)"]
-    E07 --> E08
-    E08 --> E09["E09: Esteira de CI/CD com Gates Determinísticos (I9)"]
+    subgraph TrilhaA["Trilha A — Proposta Estrutural do Paradigma IDD (Motor Genérico)"]
+        E01["E01: SHA-256 Decisões ✅"] --> E02["E02: AST Graph + Get/Set ✅"]
+        E02 --> E03["E03: Gerador v2 + Verify AST ✅"]
+        E03 --> E035["E03.5: Autoridade Única + Fail-Closed IA/GitHub"]
+        E035 --> E05A["E05 (Motor): Arcabouço PBT + Z3 UNSAT"]
+        E035 --> E06["E06: SHALA Deep (Entropia Semântica)"]
+        E035 --> E07["E07: Compilador DAV + Fé Bayesiana"]
+        E05A --> E09["E09: CI Determinístico + CODEOWNERS"]
+        E07 --> E09
+    end
+
+    subgraph TrilhaB["Trilha B — Piloto, Ecossistema & Recalibração (Mantidos)"]
+        E04["E04: Domínio Piloto Racha (I1, I2)"] --> E05B["E05 (Piloto): INV-001..005 no Racha"]
+        E04 --> E08["E08: Integração Graphify Open Source"]
+        E10["E10: Recalibração Canônica & Fronteira Frontend"]
+    end
+
+    E035 -.-> E04
+    E05A -.-> E05B
+    E05B -.-> E09
+    E08 -.-> E09
 ```
 
 ---
@@ -171,7 +202,33 @@ flowchart TD
 
 ---
 
-### E04: Implementação Canônica do Domínio Racha de Conta Pix
+### E03.5: Unificação da Fonte de Autoridade (CLI × ESLint × LSP) e Blindagem *Fail-Closed* IA/GitHub *(Nova — Trilha A)*
+- **Trilha:** **Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma IDD (Motor Genérico).**
+- **Achados resolvidos:** **R1** (tríplice fragmentação de autoridade CLI/ESLint/LSP) e **R3** (brechas *fail-open* em `review.ts` e `idd-verify.yml` + comandos LLM legados remanescentes) de [`docs/VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md`](../VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md).
+- **Objetivo técnico:** Fechar o Princípio 1 (*fonte única de autoridade*) no enforcement real entre CLI, ESLint e LSP, e eliminar todas as falhas silenciosas (*fail-open*) e chamadas LLM cruas no eixo IA × GitHub — de forma 100% independente de qualquer domínio piloto.
+- **Arquivos a modificar ou criar:**
+  - `cli/src/lib/tsdocSync.ts` (e integração em `cli/src/commands/verify.ts`): Verificador determinístico de bijeção entre o `.intent.yaml` (fonte única de autoridade) e os cabeçalhos TSDoc in-tree (`@intent`, `@mutates`, `@readonly`), bloqueando adulteração silenciosa de TSDoc por agentes de IA.
+  - `extensions/idd-core/src/lsp/server.ts` (`:194-246`): Corrigir os 3 defeitos estruturais de `visitMutation`: (a) exigir receptor `this` (evitando falsos positivos em `obj.prop = x`), (b) normalizar nomes qualificados `Classe.campo`, (c) tratar `allowedFields.size === 0` em contratos v2 como somente-leitura (bloqueando mutação) e aceitar vínculo por `target_class`/`target_method` além do decorator `@Intent`.
+  - `cli/src/commands/review.ts`: Eliminar retorno *fail-open* `{ score: 100, violations: [] }` em erro de API/JSON (`:150-161`) retornando `status: 'unknown'`; migrar `semanticCheck` para `LlmProvider` (`resolverModelo()`); ler contratos `.intent.yaml` diretamente do repositório (sem depender de `.idd/store.db` efêmero vazio em GitHub Actions) e suportar resolução coesa por `target_class`.
+  - `cli/src/commands/capture.ts`, `cli/src/commands/diff.ts` e `cli/src/index.ts:164`: Eliminar os últimos `fetch` crus para `api.anthropic.com` e toda menção residual a `'claude-sonnet-5'`, roteando por `LlmProvider` + `resolverModelo()`.
+  - `.github/workflows/idd-verify.yml`: Corrigir execução de `verify` a partir da raiz do repositório (não `cd cli`) e impor `--semantic-required` quando a verificação semântica atuar como gate.
+  - `cli/src/__tests__/authority-failclosed.test.ts`: Suíte unitária comprovando detecção de divergência `.intent.yaml` ↔ TSDoc, fail-closed em `review.ts` sem `.idd/store.db`, eliminação total de `claude-sonnet-5` nos comandos CLI e correção das 3 falhas do LSP.
+- **Ferramenta matemática que decide algo:** Bijeção estrutural AST (`.intent.yaml` ↔ TSDoc ↔ `this.*`) e semântica booleana estrita *fail-closed* (erro/ausência ⇒ `unknown`, nunca aprovação).
+- **Critério de aceite mensurável:**
+  1. Alterar `@mutates` no TSDoc de um `.ts` divergindo do `.intent.yaml` falha `idd verify` com erro crítico determinístico;
+  2. `idd review` em repositório sem `.idd/store.db` resolve contratos `.intent.yaml` direto do disco e retorna `unknown` (jamais `score: 100`) se o `LlmProvider` falhar;
+  3. Zero ocorrências de `api.anthropic.com`, `fetch(` para LLM ou `'claude-sonnet-5'` em `cli/src/commands/` e `cli/src/index.ts`;
+  4. `extensions/idd-core` compila e o LSP rejeita mutação em método v2 com `allowed_fields: []` e campo qualificado `Classe.campo`, sem falsos positivos em `outroObj.campo = 1`.
+- **Comando de gate exato:**
+  ```powershell
+  cd "c:\IDE IDD Claude-VS Code\idd-ide\cli"; npx tsc --noEmit; npm run build; npx vitest run src/__tests__/authority-failclosed.test.ts; cd "..\extensions\idd-core"; npm run build
+  ```
+- **Veredito da Revisão (Fase 2c):** `[ ] Pendente`
+
+---
+
+### E04: Implementação Canônica do Domínio Racha de Conta Pix *(Trilha B — Caso Piloto)*
+- **Trilha:** **Trilha B — Caso Piloto de Validação Ponta-a-Ponta** (mantida para provar o ciclo real do motor e sanar `I1`/`I2`; não constitui requisito conceitual do motor genérico).
 - **Incongruências resolvidas:** I1, I2.
 - **Objetivo técnico:** Implementar as classes de domínio `Mesa` e `Pagamento` cobrindo rigorosamente os 8 contratos da Fase 0 e as 53 decisões do autor. Eliminar a validação do algoritmo rejeitado de maior resto no Livro de Recusas.
 - **Arquivos a modificar ou criar:**
@@ -194,19 +251,15 @@ flowchart TD
 
 ---
 
-### E05: Verificação Formal e Execução de Invariantes (Fast-Check e SMT/Z3)
-- **Incongruências resolvidas:** I5.
-- **Objetivo técnico:** Tirar as invariantes da condição de meros marcadores lexicais e torná-las verificações matemáticas executáveis contra o código duro.
+### E05: Verificação Formal e Execução de Invariantes — Motor Genérico (Trilha A) + Prova Piloto (Trilha B)
+- **Trilha:** **Híbrida — Trilha A (Núcleo Genérico de Invariantes PBT/SMT)** + **Trilha B (Instanciação sobre o Piloto `racha-conta`)**.
+- **Incongruências resolvidas:** I5 (Postulado P3 — invariantes de negócio executáveis).
+- **Objetivo técnico:** Tirar as invariantes da condição de meros marcadores lexicais criando uma **camada genérica reutilizável de verificação formal/propriedades** em `cli/src/lib/verification/` (Trilha A) e validando-a empiricamente contra as 5 invariantes do domínio piloto `racha-conta` (Trilha B).
 - **Arquivos a modificar ou criar:**
-  - `fase0/racha-conta/test/invariants.property.test.ts`: Suíte de testes baseados em propriedades (`fast-check`) citando nominalmente:
-    - `INV-001`: Soma das cotas igual ao total dos itens mais taxa com diferença de zero centavos;
-    - `INV-002`: Participante que não consumiu item tem valor zero atribuído àquele item;
-    - `INV-003`: Item sempre tem ao menos um consumidor;
-    - `INV-004`: Consumidores pertencem à mesa do item;
-    - `INV-005`: Toda cota é um número inteiro de centavos $\ge 0$;
-    - Rodízio alfabético de centavos contínuo entre itens e taxa de serviço.
-  - `cli/src/lib/verification/z3RateioProver.ts`: Provador SMT formal utilizando `z3-solver` (WebAssembly) provando que a violação de INV-001 ($\sum \text{cotas} \ne \text{total}$) é **UNSAT** no fragmento de Aritmética Linear Inteira (LIA).
-  - `cli/src/__tests__/z3-rateio.test.ts`: Teste automatizado executando o provador Z3.
+  - **[Trilha A — Motor Genérico]** `cli/src/lib/verification/smtProver.ts` e `cli/src/lib/verification/invariantHarness.ts`: Abstração genérica de prova SMT sobre `z3-solver` (WebAssembly, fragmento QF_LIA, interface padronizada retornando `UNSAT | SAT (com contraexemplo) | UNKNOWN`) e contrato estruturado de registro/execução de invariantes nomeadas (`INV-*`) via `fast-check`, integrável a qualquer módulo do CLI.
+  - **[Trilha B — Piloto]** `cli/src/lib/verification/z3RateioProver.ts`: Especialização sobre `smtProver.ts` provando que a violação de `INV-001` ($\sum \text{cotas} \ne \text{total}$) é **UNSAT** em QF_LIA.
+  - **[Trilha B — Piloto]** `fase0/racha-conta/test/invariants.property.test.ts`: Suíte `fast-check` (10.000 iterações) citando nominalmente `INV-001`..`INV-005` e o rodízio alfabético contínuo.
+  - `cli/src/__tests__/z3-rateio.test.ts`: Testes automatizados do núcleo `smtProver.ts` (incluindo detecção de contraexemplo `SAT` quando uma fórmula é corrompida) e do provador `z3RateioProver.ts`.
 - **Ferramenta matemática que decide algo:**
   1. Property-Based Testing com Shrinking determinístico (`fast-check`, 10.000 iterações estocásticas);
   2. Provador de Teoremas SMT (`z3-solver` em fragmento QF_LIA comprovando negação UNSAT).
@@ -222,7 +275,8 @@ flowchart TD
 
 ---
 
-### E06: Dualidade SHALA — Modo 1 (Heurístico) e Modo 2 (Entropia Semântica Deep)
+### E06: Dualidade SHALA — Modo 1 (Heurístico) e Modo 2 (Entropia Semântica Deep) *(Trilha A — Motor Genérico)*
+- **Trilha:** **Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma IDD (Motor Genérico, P6 semântico / Fase 0).**
 - **Incongruências resolvidas:** I7.
 - **Objetivo técnico:** Implementar a decisão formal do autor: Modo 1 rápido consultivo offline como padrão e Modo 2 de Entropia Semântica Deep real para sistemas críticos.
 - **Arquivos a modificar ou criar:**
@@ -247,14 +301,15 @@ flowchart TD
 
 ---
 
-### E07: Compilador do Dicionário de Ações e Vocabulário (DAV) e Motor de Fé Bayesiana
+### E07: Compilador do Dicionário de Ações e Vocabulário (DAV) e Motor de Fé Bayesiana *(Trilha A — Motor Genérico)*
+- **Trilha:** **Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma IDD (Motor Genérico, Postulados P4 e P5).**
 - **Incongruências resolvidas:** I8.
-- **Objetivo técnico:** Atender à determinação do autor de não rebaixar os Princípios 4 e 5, tornando verdade o compilador de DAV na Fase 0 e o mecanismo de Fé Bayesiana em código duro.
+- **Objetivo técnico:** Atender à determinação do autor de não rebaixar os Princípios 4 e 5, tornando verdade o compilador de DAV na Fase 0 e o mecanismo de Fé Bayesiana em código duro — incorporando a salvaguarda curatorial contra não-estacionaridade (mudança de contrato ou modelo LLM).
 - **Arquivos a modificar ou criar:**
-  - `cli/src/lib/fase0/davCompiler.ts`: Compilador que lê `fase0/<caso>/modelo/metodos.yaml` e contratos v2 para gerar o catálogo canônico DAV em JSON Schema e YAML (`dav.json` e `dav.yaml`), mapeando `{ id, action_name, aggregate, actor, inputs_schema, state_mutation_allowed, preconditions, invariants }`.
+  - `cli/src/lib/fase0/davCompiler.ts`: Compilador genérico que lê `fase0/<caso>/modelo/metodos.yaml` e contratos v2 para gerar o catálogo canônico DAV em JSON Schema e YAML (`dav.json` e `dav.yaml`), mapeando `{ id, action_name, aggregate, actor, inputs_schema, state_mutation_allowed, preconditions, invariants }`.
   - `cli/src/lib/fase0/bayesianFaith.ts`: Motor de autonomia probabilística Beta-Binomial:
     - Priori por criticidade da ação: $\text{Beta}(\alpha_0, \beta_0)$;
-    - Atualização: $\alpha_{t} = \alpha_0 + \text{sucessos}$, $\beta_{t} = \beta_0 + \text{falhas}$;
+    - Atualização com proteção a não-estacionaridade (recomendação curatorial): suporte a fator de esquecimento temporal $\gamma \in (0, 1]$ e *reset* explícito da evidência acumulada sempre que o hash do contrato ou o identificador do modelo LLM mudar;
     - Cálculo do limite inferior do intervalo de credibilidade de 95% ($Q_{0.025}$ da distribuição Beta via fração contínua da função Beta Incompleta Regularizada);
     - Portão de autonomia Confirm-Once: transição para autônomo ocorre apenas se $Q_{0.025} \ge \tau_{\text{autonomia}}$ (ex: 0.95).
   - `cli/src/commands/fase0.ts`: Adicionar subcomando `idd fase0 dav <caso>`.
@@ -272,8 +327,9 @@ flowchart TD
 
 ---
 
-### E08: Rastreabilidade Estrutural com Graphify Open Source
-- **Incongruências resolvidas:** I11.
+### E08: Rastreabilidade Estrutural com Graphify Open Source *(Trilha B — Ecossistema Externo)*
+- **Trilha:** **Trilha B — Integração Complementar de Ferramenta Externa** (mantida com degradação graciosa; o motor nativo não depende de Python/`graphifyy`).
+- **Incongruências resolvidas:** I11 (parte externa).
 - **Objetivo técnico:** Integrar o projeto open source `graphify` (v0.9.99) na verificação determinística de rastreabilidade entre código implementado e contratos formais, com degradação graciosa informada.
 - **Arquivos a modificar ou criar:**
   - `cli/src/lib/fase0/graphifyIntegration.ts`: Leitor e auditor de `graph.json` gerado pelo comando externo `graphify update`:
@@ -295,24 +351,27 @@ flowchart TD
 
 ---
 
-### E09: Automação de CI/CD e Portões Determinísticos de Qualidade
-- **Incongruências resolvidas:** I9.
-- **Objetivo técnico:** Estabelecer uma esteira de Integração Contínua (CI) que automatiza a fiscalização dos gates da Fase 0, a conformidade de cerca de mutação e a integridade matemática do código.
+### E09: Automação de CI/CD, Portões Determinísticos e `CODEOWNERS` no Servidor GitHub *(Trilha A — Raiz Real de Confiança)*
+- **Trilha:** **Trilha A — Implementação Efetiva da Proposta Estrutural do Paradigma IDD (Eixo GitHub — P2, P3, P6).**
+- **Incongruências resolvidas:** I9 e **R3** (fechamento do modelo de ameaça agêntico no servidor).
+- **Objetivo técnico:** Estabelecer no GitHub a **raiz real de autoridade fora do alcance de agentes locais**, automatizando os gates da Fase 0, cerca de mutação, integridade matemática e proteção administrativa (`CODEOWNERS`) sobre contratos, dicionário e decisões humanas.
 - **Arquivos a modificar ou criar:**
-  - `.github/workflows/ci.yml`: Pipeline com execução sequencial determinística:
+  - `.github/CODEOWNERS`: Proteger explicitamente `**/*.intent.yaml`, `**/decisoes.md`, `.intent/ubiquitous-dictionary.json`, `project.intent.yaml` e `paradigma/00-canone/` sob aprovação humana exclusiva do owner.
+  - `.github/workflows/ci.yml`: Pipeline com execução sequencial determinística (*fail-closed*):
     1. Instalação limpa e build do CLI e plugins (`npm ci`, `npm run build`);
     2. Suíte de testes unitários do CLI e `@idd/eslint-plugin`;
-    3. Gate 1 com verificação criptográfica SHA-256 (`idd fase0 gate1 racha-conta`);
-    4. Gate 2 de integridade referencial (`idd fase0 gate2 racha-conta`);
-    5. Geração e validação de DAV (`idd fase0 dav racha-conta`);
-    6. Suíte de invariantes (fast-check e SMT Z3);
-    7. ESLint de cerca de mutação (`@idd/state-mutation`) sobre `fase0/racha-conta/src/`;
-    8. Verificação do Racha via CLI (`idd verify fase0/racha-conta/contratos`).
-- **Ferramenta matemática que decide algo:** Autômato Finito Determinístico de Pipeline (função de transição booleana onde qualquer falha resulta em parada e reprovação do build).
+    3. Governança global (`idd dictionary check --strict` e `idd verify --project`);
+    4. Gate 1 com verificação criptográfica SHA-256 (`idd fase0 gate1 racha-conta`);
+    5. Gate 2 de integridade referencial (`idd fase0 gate2 racha-conta`);
+    6. Geração e validação de DAV (`idd fase0 dav racha-conta`);
+    7. Suíte de invariantes (fast-check e SMT Z3 — com estratégia de execução seletiva por módulos afetados em PRs maiores);
+    8. ESLint de cerca de mutação (`@idd/state-mutation`) e checagem de bijeção `.intent.yaml`↔TSDoc sobre `fase0/racha-conta/src/`;
+    9. Verificação do Racha via CLI (`idd verify fase0/racha-conta/contratos --fail-on=critical`).
+- **Ferramenta matemática que decide algo:** Autômato Finito Determinístico de Pipeline (função de transição booleana onde qualquer falha resulta em parada e reprovação do build) combinado a controle de acesso assimétrico no servidor remoto.
 - **Critério de aceite mensurável:**
-  1. O arquivo `.github/workflows/ci.yml` existe e passa em validação de schema de GitHub Actions;
+  1. Os arquivos `.github/CODEOWNERS` e `.github/workflows/ci.yml` existem e passam em validação estrutural;
   2. Todos os comandos da esteira rodam localmente com exit code 0;
-  3. Injeção de uma mutação ilegal em `Mesa.ts` ou corrupção de uma decisão bloqueia o pipeline.
+  3. Injeção de uma mutação ilegal em `Mesa.ts`, divergência `.intent.yaml`↔TSDoc ou corrupção de 1 bit em `decisoes.md` bloqueiam o pipeline.
 - **Comando de gate exato:**
   ```powershell
   cd "c:\IDE IDD Claude-VS Code\idd-ide"; node cli/dist/index.js fase0 gate1 racha-conta && node cli/dist/index.js fase0 gate2 racha-conta && npx vitest run fase0/racha-conta/test/invariants.property.test.ts
@@ -321,8 +380,37 @@ flowchart TD
 
 ---
 
-## 4. Próximos Passos Operacionais (Transição para a Entrega E02)
+### E10: Recalibração Canônica do Enunciado e Fronteira Honesta Frontend/PWA *(Nova — Trilha B)*
+- **Trilha:** **Trilha B — Recalibração Conceitual & Fronteira Frontend/UI** (mantida para blindagem acadêmica e coerência do repositório; alterações no Cânone exigem ratificação explícita do autor).
+- **Achados resolvidos:** **R5** de [`docs/VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md`](../VEREDITO-CURADORIA-ACADEMICA-CODIGO-DURO-2026-11-29.md).
+- **Objetivo técnico:** Alinhar o texto canônico e a camada Frontend do repositório aos limites reais verificados na pilha `IA × GitHub × Backend × Frontend`.
+- **Arquivos a modificar ou criar:**
+  - `paradigma/00-canone/IDD-CANONE.md` (sob ratificação expressa de Eliézer Rosa — errata ou `v1.0-rc2`) e `paradigma/00-canone/AFIRMACOES.md`:
+    - Recalibrar "código derivado e regenerável" para "código circunscrito e substituível sob invariantes executáveis";
+    - Explicitar a **Taxonomia de Verificabilidade (`Backend` × `Frontend` × `IA` × `GitHub`)** e o escopo de *effect boundary* (`this.*` vs. I/O externo);
+    - Registrar o servidor Git protegido como única fronteira real de autoridade contra bypass agêntico local.
+  - `packages/idd-ui-pwa/src/App.tsx` (`:49-109`): Rotular explicitamente na UI o verificador leve do browser (`detectMutations`) como *preview léxico offline* (não equivalente ao verificador AST/ESLint) e corrigir o bypass da linha 73 em contratos somente-leitura (`allowedFields: []`, `readOnlyFields: []`).
+  - `docs/ROADMAP.md`: Atualizar contagens de testes, status pós-E03 e referência formal à revisão curatorial.
+- **Critério de aceite mensurável:**
+  1. Cânone e `AFIRMACOES.md` ratificados sem contradição com os limites comprovados em código duro;
+  2. Build da PWA (`packages/idd-ui-pwa`: `npm run build`) passa com aviso transparente de preview léxico e sem falso verde em contratos somente-leitura;
+  3. `idd dictionary check --strict` e `idd verify --project` seguem exit code 0.
+- **Comando de gate exato:**
+  ```powershell
+  cd "c:\IDE IDD Claude-VS Code\idd-ide\packages\idd-ui-pwa"; npm run build; cd "..\.."; node cli/dist/index.js dictionary check --strict; node cli/dist/index.js verify --project
+  ```
+- **Veredito da Revisão (Fase 2c):** `[ ] Pendente`
 
-1. A auditoria independente da **Entrega E01** na Fase 2c foi concluída com parecer de **APROVAÇÃO FORMAL**.
-2. O executor (`idd-executor`) está expressamente autorizado a iniciar a implementação da **Entrega E02** (Desambiguação do Extrator AST e Suporte a Getters/Setters — I11, I12).
-3. O revisor independente reassumirá na Fase 2c ao término da Entrega E02 para auditar o diff sintático e a suíte de testes do novo módulo `astGraph.ts`.
+---
+
+## 4. Ordem de Execução Recomendada e Decisão de Próximo Passo (Pós-E03)
+
+Com **E01, E02 e E03 aprovadas**, o planejamento revisado oferece **dois caminhos ordenados** sob autorização explícita do autor (sempre 1 entrega atômica por vez com auditoria independente Fase 2c):
+
+1. **Caminho 1 — Estrutural Primeiro (recomendação curatorial para o paradigma em si):**
+   - **`E03.5`** (unificar fonte de autoridade CLI/ESLint/LSP + blindar *fail-closed* `review.ts`/`idd-verify.yml`/legados) → **`E05 (Motor)` + `E06` + `E07`** (invariantes executáveis genéricas, SHALA Deep, DAV + Fé Bayesiana) → **`E09`** (CI *fail-closed* + `CODEOWNERS`), intercalando **`E04` / `E05 (Piloto)` / `E08` / `E10`** conforme necessidade de prova empírica.
+2. **Caminho 2 — Fechar Cadeia Ponta-a-Ponta do Piloto Antes das Camadas Avançadas:**
+   - **`E03.5`** → **`E04`** (implementar `Mesa.ts`/`Pagamento.ts` já sob autoridade unificada) → **`E05`** (Motor PBT/Z3 + prova `INV-001`..`INV-005` no Racha) → **`E06`** → **`E07`** → **`E08`** → **`E09`** → **`E10`**.
+   - *(Ou iniciar diretamente por **`E04`** se a prioridade imediata for eliminar `I1`/`I2` no caso piloto antes de mexer no LSP/ESLint/`review.ts`.)*
+
+**Status atual:** Aguardando determinação explícita de Eliézer Rosa sobre qual entrega atômica autorizar em seguida (**`E03.5`** ou **`E04`**).
