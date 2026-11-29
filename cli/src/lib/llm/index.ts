@@ -1,10 +1,10 @@
 // src/lib/llm/index.ts — escolha do provedor de LLM
-import { AnthropicProvider } from './anthropic.ts';
+import { AnthropicProvider, MODELO_PADRAO, resolverModelo, type AnthropicProviderOptions } from './anthropic.ts';
 import { ManualProvider } from './manual.ts';
 import type { LlmProvider } from './types.ts';
 
 export * from './types.ts';
-export { AnthropicProvider, ManualProvider };
+export { AnthropicProvider, ManualProvider, MODELO_PADRAO, resolverModelo, type AnthropicProviderOptions };
 export { RecordedProvider } from './recorded.ts';
 
 export interface EscolherProvedorOpts {
