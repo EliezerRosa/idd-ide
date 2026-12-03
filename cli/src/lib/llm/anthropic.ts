@@ -4,22 +4,40 @@ import { LlmRefusalError, LlmTruncatedError, type LlmJsonRequest, type LlmProvid
 
 export const MODELO_PADRAO = 'claude-opus-5-5';
 
+/** Resolve o modelo ativo respeitando IDD_FASE0_MODEL > IDD_MODEL > MODELO_PADRAO. */
+export function resolverModelo(env: NodeJS.ProcessEnv = process.env): string {
+  return env.IDD_FASE0_MODEL ?? env.IDD_MODEL ?? MODELO_PADRAO;
+}
+
 /** Subconjunto do cliente usado aqui — permite injetar um cliente falso nos testes. */
 export interface ClienteMensagens {
   beta: { messages: { create(params: any): Promise<any> } };
+}
+
+export interface AnthropicProviderOptions {
+  apiKey?: string;
+  client?: ClienteMensagens;
 }
 
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic';
   private readonly client: ClienteMensagens;
 
-  constructor(client?: ClienteMensagens) {
-    // Lê ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN; timeout de 10 min, 2 retentativas (padrões do SDK)
-    this.client = client ?? (new Anthropic({ timeout: 10 * 60 * 1000 }) as unknown as ClienteMensagens);
+  constructor(clientOrOpts?: ClienteMensagens | AnthropicProviderOptions) {
+    // Lê ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN (ou apiKey explícito); timeout de 10 min, 2 retentativas (padrões do SDK)
+    if (clientOrOpts && 'beta' in clientOrOpts) {
+      this.client = clientOrOpts;
+    } else if (clientOrOpts?.client) {
+      this.client = clientOrOpts.client;
+    } else {
+      const sdkOpts: { timeout: number; apiKey?: string } = { timeout: 10 * 60 * 1000 };
+      if (clientOrOpts?.apiKey) sdkOpts.apiKey = clientOrOpts.apiKey;
+      this.client = new Anthropic(sdkOpts) as unknown as ClienteMensagens;
+    }
   }
 
   async completeJson(req: LlmJsonRequest): Promise<unknown> {
-    const model = process.env.IDD_FASE0_MODEL ?? MODELO_PADRAO;
+    const model = resolverModelo();
     const maxTokens = req.maxTokens ?? 16000;
     // Sem temperature/top_p/top_k nem thinking com budget: são rejeitados por esses modelos.
     const params = {

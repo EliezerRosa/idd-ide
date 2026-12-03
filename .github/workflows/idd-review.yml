@@ -39,7 +39,7 @@ on:
         required: false
     outputs:
       review-outcome:
-        description: "Resultado do review: 'ok', 'warn', ou 'drift'"
+        description: "Resultado do review: 'ok', 'warn', 'drift', ou 'unknown'"
         value: ${{ jobs.review.outputs.outcome }}
       blockers:
         description: "Número de módulos com drift crítico"
@@ -79,7 +79,7 @@ jobs:
           npm ci
           npx esbuild src/index.ts --bundle --platform=node \
             --target=node22 --format=esm --outfile=dist/index.js \
-            --external:better-sqlite3
+            --external:better-sqlite3 --external:typescript
           sed -i '2{/^#!/d}' dist/index.js 2>/dev/null || true
           npm link
 
@@ -93,7 +93,7 @@ jobs:
 
           SEMANTIC_FLAG=""
           if [ "${{ inputs.semantic || 'false' }}" = "true" ]; then
-            SEMANTIC_FLAG="--semantic"
+            SEMANTIC_FLAG="--semantic --semantic-required"
           fi
 
           # Gera o comentário markdown
@@ -107,15 +107,21 @@ jobs:
             --ci \
             $SEMANTIC_FLAG && EXIT_CODE=0 || EXIT_CODE=$?
 
-          # Extrai outcome
+          # Extrai outcome (estritamente fail-closed)
           if grep -q "❌ Bloqueado" /tmp/idd-review/comment.md 2>/dev/null; then
             echo "outcome=drift"   >> $GITHUB_OUTPUT
             echo "blockers=$(grep -c '🔴' /tmp/idd-review/comment.md || echo 0)" >> $GITHUB_OUTPUT
+          elif grep -q "❓ Inconclusivo" /tmp/idd-review/comment.md 2>/dev/null; then
+            echo "outcome=unknown" >> $GITHUB_OUTPUT
+            echo "blockers=0"      >> $GITHUB_OUTPUT
           elif grep -q "⚠ Avisos" /tmp/idd-review/comment.md 2>/dev/null; then
             echo "outcome=warn"    >> $GITHUB_OUTPUT
             echo "blockers=0"      >> $GITHUB_OUTPUT
-          else
+          elif [ "$EXIT_CODE" -eq 0 ] && grep -q "✅ Aprovado" /tmp/idd-review/comment.md 2>/dev/null; then
             echo "outcome=ok"      >> $GITHUB_OUTPUT
+            echo "blockers=0"      >> $GITHUB_OUTPUT
+          else
+            echo "outcome=unknown" >> $GITHUB_OUTPUT
             echo "blockers=0"      >> $GITHUB_OUTPUT
           fi
 

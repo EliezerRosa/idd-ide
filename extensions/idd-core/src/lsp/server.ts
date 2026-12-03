@@ -31,23 +31,37 @@ import {
   CodeLensParams,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import * as ts from 'typescript';
 import * as path from 'node:path';
 import * as fs   from 'node:fs';
 import * as yaml from 'js-yaml';
-import { parseContract, matchesIntentId, circumscriptionId, LANGUAGES, parseDictionary, checkContractTerms, DICTIONARY_PATH,
-         type IntentContract as CanonicalContract, type UbiquitousDictionary } from '@idd/core';
+import { parseContract, LANGUAGES, parseDictionary, checkContractTerms, DICTIONARY_PATH,
+         type UbiquitousDictionary } from '@idd/core';
 import { fileURLToPath } from 'node:url';
+import {
+  toLspContract,
+  analyzeTypeScriptDiagnostics,
+  buildTypeScriptCodeLenses,
+  type LspIntentContract,
+} from './tsDiagnostics';
 
 // ── Schema válido (fonte única: @idd/core) ────────────────────────
 
 const VALID_LANGUAGES: readonly string[] = LANGUAGES;
 
-interface IntentContract {
-  id: string;
-  module?: string;
-  allowedFields: Set<string>;
-  readOnlyFields: Set<string>;
+function uriToFsPath(uri?: string | null): string | null {
+  if (!uri) return null;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    try {
+      const pathname = new URL(uri).pathname;
+      return process.platform === 'win32' && /^\/[A-Za-z]:/.test(pathname)
+        ? pathname.slice(1)
+        : pathname;
+    } catch {
+      return null;
+    }
+  }
 }
 
 // ── Conexão LSP ───────────────────────────────────────────────────
@@ -59,9 +73,11 @@ let workspaceRoot: string | null = null;
 let hasConfigCapability           = false;
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
-  workspaceRoot = params.rootUri
-    ? new URL(params.rootUri).pathname
-    : params.rootPath ?? null;
+  workspaceRoot =
+    uriToFsPath(params.rootUri)
+    ?? uriToFsPath(params.workspaceFolders?.[0]?.uri)
+    ?? params.rootPath
+    ?? null;
 
   const caps = params.capabilities;
   hasConfigCapability = !!(caps.workspace?.configuration);
@@ -191,98 +207,32 @@ function findTermRange(text: string, term: string): Range | undefined {
   return undefined;
 }
 
-function validateTypeScriptDocument(doc: TextDocument): Diagnostic[] {
-  const source = ts.createSourceFile(doc.uri, doc.getText(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const diagnostics: Diagnostic[] = [];
-
-  function visit(node: ts.Node): void {
-    if (ts.isMethodDeclaration(node)) {
-      const intentId = getIntentDecoratorId(node);
-      if (intentId) {
-        const contract = findIntentContract(intentId);
-        if (contract) {
-          node.forEachChild(child => visitMutation(child, contract));
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-
-  function visitMutation(node: ts.Node, contract: IntentContract): void {
-    if (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node && isMutation(node.parent.parent)) {
-      const property = node.parent;
-      const field = property.name.text;
-      const isReadOnly = contract.readOnlyFields.has(field);
-      const isAllowed = contract.allowedFields.has(field);
-      if (isReadOnly || (!isAllowed && contract.allowedFields.size > 0)) {
-        const start = property.name.getStart(source);
-        diagnostics.push({
-          severity: DiagnosticSeverity.Error,
-          range: toRange(source, property.name.getStart(source), property.name.getEnd()),
-          message: isReadOnly
-            ? `Atributo '${field}' é read-only no contrato '${contract.id}' (INV-ENCAP-01).`
-            : `Atributo '${field}' não é autorizado pelo contrato '${contract.id}' (INV-UI-04).`,
-          source: 'idd-lsp',
-          code: isReadOnly ? 'idd.readonly-mutation' : 'idd.unauthorized-state-mutation',
-          data: { field, contractId: contract.id, start },
-        });
-      }
-    }
-    ts.forEachChild(node, child => visitMutation(child, contract));
-  }
-
-  visit(source);
-  return diagnostics;
-}
-
-function getIntentDecoratorId(node: ts.MethodDeclaration): string | undefined {
-  for (const modifier of node.modifiers ?? []) {
-    if (!ts.isDecorator(modifier)) continue;
-    const expression = modifier.expression;
-    if (!ts.isCallExpression(expression) || expression.arguments.length === 0) continue;
-    const argument = expression.arguments[0];
-    if (ts.isStringLiteral(argument)) return argument.text;
-  }
-  return undefined;
-}
-
-function isMutation(node: ts.Node | undefined): boolean {
-  if (!node) return false;
-  if (ts.isBinaryExpression(node)) {
-    return node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
-  }
-  return ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node);
-}
-
-function toRange(source: ts.SourceFile, start: number, end: number): Range {
-  const from = source.getLineAndCharacterOfPosition(start);
-  const to = source.getLineAndCharacterOfPosition(end);
-  return { start: { line: from.line, character: from.character }, end: { line: to.line, character: to.character } };
-}
-
-function findIntentContract(intentId: string): IntentContract | undefined {
-  if (!workspaceRoot) return undefined;
-  const files = findAllIntentFiles(workspaceRoot);
-  for (const file of files) {
+function loadWorkspaceContracts(root: string | null): LspIntentContract[] {
+  if (!root) return [];
+  const contracts: LspIntentContract[] = [];
+  for (const file of findAllIntentFiles(root)) {
+    if (path.basename(file) === 'project.intent.yaml') continue;
     try {
       const result = parseContract(yaml.load(fs.readFileSync(file, 'utf8')));
       if (!result.ok) continue;
-      const contract: CanonicalContract = result.contract;
-      if (!matchesIntentId(contract, intentId, path.basename(file, '.intent.yaml'))) continue;
-      return {
-        id: circumscriptionId(contract),
-        module: contract.module,
-        allowedFields: new Set(contract.behavioralContract.stateMutation.allowedFields),
-        readOnlyFields: new Set(contract.behavioralContract.stateMutation.readOnlyFields),
-      };
+      contracts.push(toLspContract(result.contract, path.basename(file, '.intent.yaml')));
     } catch { /* invalid contracts are reported by the YAML diagnostics */ }
   }
-  return undefined;
+  return contracts;
+}
+
+function isTypeScriptUri(uri: string): boolean {
+  return uri.endsWith('.ts') || uri.endsWith('.tsx');
+}
+
+function validateTypeScriptDocument(doc: TextDocument): Diagnostic[] {
+  const contracts = loadWorkspaceContracts(workspaceRoot);
+  return analyzeTypeScriptDiagnostics(doc.getText(), doc.uri, contracts);
 }
 
 documents.onDidChangeContent(change => {
   const document: TextDocument = change.document;
-  const diags = document.uri.endsWith('.ts')
+  const diags = isTypeScriptUri(document.uri)
     ? validateTypeScriptDocument(document)
     : validateDocument(document);
   connection.sendDiagnostics({ uri: document.uri, diagnostics: diags });
@@ -290,7 +240,7 @@ documents.onDidChangeContent(change => {
 
 documents.onDidOpen(document => {
   const textDocument = document.document;
-  const diags = textDocument.uri.endsWith('.ts')
+  const diags = isTypeScriptUri(textDocument.uri)
     ? validateTypeScriptDocument(textDocument)
     : validateDocument(textDocument);
   connection.sendDiagnostics({ uri: textDocument.uri, diagnostics: diags });
@@ -298,33 +248,9 @@ documents.onDidOpen(document => {
 
 connection.onCodeLens((params: CodeLensParams): CodeLens[] => {
   const doc = documents.get(params.textDocument.uri);
-  if (!doc || !doc.uri.endsWith('.ts')) return [];
-  const document: TextDocument = doc;
-  const source = ts.createSourceFile(document.uri, document.getText(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const lenses: CodeLens[] = [];
-  function visit(node: ts.Node): void {
-    if (ts.isMethodDeclaration(node)) {
-      const intentId = getIntentDecoratorId(node);
-      if (intentId) {
-        const contract = findIntentContract(intentId);
-        const hasDrift = contract
-          ? validateTypeScriptDocument(document).some(diagnostic => diagnostic.message.includes(`'${intentId}'`))
-          : false;
-        const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-        lenses.push({
-          range: { start: { line: position.line, character: 0 }, end: { line: position.line, character: 0 } },
-          command: {
-            title: contract && !hasDrift ? 'IDD: Conforme · Abrir Intent Workspace' : 'IDD: Drift crítico · Abrir Intent Workspace',
-            command: 'idd.openIntentWorkspace',
-            arguments: [contract?.module ?? intentId],
-          },
-        });
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  return lenses;
+  if (!doc || !isTypeScriptUri(doc.uri)) return [];
+  const contracts = loadWorkspaceContracts(workspaceRoot);
+  return buildTypeScriptCodeLenses(doc.getText(), doc.uri, contracts);
 });
 
 // ── Hover ─────────────────────────────────────────────────────────

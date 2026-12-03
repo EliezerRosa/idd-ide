@@ -1,109 +1,851 @@
 // src/commands/verify.ts
 import * as fs   from 'node:fs';
 import * as path from 'node:path';
+import ts        from 'typescript';
 import yaml      from 'js-yaml';
 import { header, success, error, info, warn, row, table, footer, spinner,
          statusBadge, BOLD, RESET, RED, YELLOW, GRAY, GREEN } from '../lib/ui.ts';
 import { Store, findProjectRoot } from '../lib/store.ts';
 import { loadConfig } from '../lib/config.ts';
-import { runStaticChecks, detectLanguage, autoDetectLanguage, Language } from '../lib/lang.ts';
+import { loadDotEnv } from '../lib/security.ts';
 import {
   parseContract, parseProject, checkFileImports, normalizeRel,
-  type Acceptance, type ContractVersion, type ImportViolation, type ProjectIntent,
+  type Acceptance, type ContractVersion, type ImportViolation, type IntentContract, type ProjectIntent,
 } from '@idd/core';
 import { checkIntentAgainstDictionary } from './dictionary.ts';
+import { verificarCercaMutacao } from '../lib/mutationFence.ts';
+import { verificarSincroniaTsdoc } from '../lib/tsdocSync.ts';
+import { AnthropicProvider, type LlmProvider } from '../lib/llm/index.ts';
+import { formatAcceptance, formatConstraint } from './generate.ts';
 
-interface IntentYaml {
-  intent:      string;
-  module:      string;
-  constraints: string[];
-  acceptance:  string[];
-  depends_on?: string[];
-  language?:   string;
-  state_mutation?: { allowed_fields?: string[] };
+export interface IntentYaml {
+  intent:          string;
+  module:          string;
+  constraints:     Array<string | { id?: string; type?: string; severity?: string; description?: string }>;
+  acceptance:      Array<string | { id?: string; given?: string; when?: string; then?: string }>;
+  depends_on?:     string[];
+  language?:       string;
+  target_class?:   string;
+  target_method?:  string;
+  state_mutation?: { allowed_fields?: string[]; read_only_fields?: string[] };
 }
 
 interface VerifyResult {
-  module:      string;
-  status:      'ok' | 'warn' | 'drift' | 'unknown';
-  score:       number;
-  violations:  string[];
+  module:       string;
+  status:       'ok' | 'warn' | 'drift' | 'unknown';
+  score:        number;
+  violations:   string[];
   missingTests: string[];
-  filePath:    string;
+  filePath:     string;
 }
 
-// Padrões proibidos — análise estática
-const FORBIDDEN = [
-  { re: /console\.log\s*\(.*(?:password|senha|secret|passwd)/i,
-    msg: 'Credencial exposta em log',       sev: 'critical' as const },
-  { re: /console\.log\s*\(.*token/i,
-    msg: 'Token exposto em log',            sev: 'warn'     as const },
-  { re: /Math\.random\(\)/,
-    msg: 'Math.random() não é seguro para criptografia', sev: 'warn' as const },
-  { re: /eval\s*\(/,
-    msg: 'eval() pode causar injeção de código',         sev: 'critical' as const },
-  { re: /SELECT\s+\*/i,
-    msg: 'SELECT * pode expor dados desnecessários',     sev: 'warn' as const },
-  { re: /TODO|FIXME|HACK/,
-    msg: 'Marcador de código incompleto presente',       sev: 'warn' as const },
-];
+export interface ClassMethodAstMatch {
+  classFound:       boolean;
+  methodFound:      boolean;
+  className:        string;
+  availableClasses: string[];
+  availableMethods: string[];
+  line?:            number;
+}
 
-// Mapeamento de palavras-chave de constraint → padrão esperado no código
-const CONSTRAINT_CHECKS = [
-  { keywords: /bloquear|lockout|tentativa/i, codePattern: /getAttempts|lockout|attempt|failedLogin/i,
-    label: 'mecanismo de lockout' },
-  { keywords: /jwt|token.*expir/i,           codePattern: /signJWT|jwt\.sign|createToken|expiresIn/i,
-    label: 'geração de JWT' },
-  { keywords: /hash|bcrypt|argon/i,          codePattern: /bcrypt|argon2|hash/i,
-    label: 'hash de senha' },
-  { keywords: /validar|validação/i,          codePattern: /validate|isValid|throw|Error/i,
-    label: 'validação de entrada' },
-  { keywords: /transação|transaction/i,      codePattern: /transaction|BEGIN|COMMIT/i,
-    label: 'transação de banco' },
-];
-
-// ── Análise estática ─────────────────────────────────────────────
-
-function analyzeStatic(code: string, intent: IntentYaml): {
+export interface SemanticVerifyResult {
+  score:      number;
   violations: string[];
-  critical: boolean;
-} {
-  const violations: string[] = [];
-  let critical = false;
+  status:     'ok' | 'warn' | 'drift' | 'unknown';
+  error?:     string;
+}
 
-  for (const { re, msg, sev } of FORBIDDEN) {
-    if (re.test(code)) {
-      violations.push(msg);
-      if (sev === 'critical') critical = true;
+export const SEMANTIC_VERIFY_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    score:      { type: 'number', minimum: 0, maximum: 100 },
+    violations: { type: 'array', items: { type: 'string' } },
+    status:     { type: 'string', enum: ['ok', 'warn', 'drift'] },
+  },
+  required: ['score', 'violations', 'status'],
+  additionalProperties: false,
+};
+
+const CRITICAL_VIOLATION_MESSAGES = new Set([
+  'Credencial exposta em log',
+  'eval() pode causar injeção de código',
+]);
+
+const SENSITIVE_CREDENTIAL_RE = /password|senha|secret|passwd/i;
+const SENSITIVE_TOKEN_RE      = /token/i;
+const CONSOLE_LOG_METHODS     = new Set(['log', 'info', 'debug', 'warn', 'error']);
+const SELECT_STAR_RE          = /\bSELECT\s+\*/i;
+
+const LOCKOUT_RE       = /getAttempts|lockout|attempt|failedLogin|recordFailed|checkLock/i;
+const JWT_FN_RE        = /^(signJWT|createToken|generateToken|issueToken|signToken)$/i;
+const HASH_FN_RE       = /^(bcrypt|argon2|scrypt|scryptSync|pbkdf2|pbkdf2Sync|createHash|hashPassword|verifyPassword|hash[A-Z0-9_]*)$/i;
+const HASH_OBJ_RE      = /^(bcrypt|argon2)$/i;
+const HASH_METHOD_RE   = /^(hash|hashSync|compare|compareSync|scrypt|scryptSync|pbkdf2|pbkdf2Sync|createHash|hashPassword|verifyPassword)$/i;
+const VALIDATE_FN_RE   = /^(validate\w*|isValid\w*|assert\w*|parse\w*|safeParse\w*)$/i;
+const TRANSACTION_RE   = /^(transaction|beginTransaction|startTransaction|withTransaction|runInTransaction)$/i;
+
+// ── Helpers de classe alvo & AST ─────────────────────────────────
+
+function extractLeafClassName(targetClass?: string): string | undefined {
+  if (!targetClass || !targetClass.trim()) return undefined;
+  const parts = targetClass.trim().split('.');
+  return parts[parts.length - 1] || undefined;
+}
+
+function getScriptKind(filePath: string): ts.ScriptKind {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.tsx') return ts.ScriptKind.TSX;
+  if (ext === '.jsx') return ts.ScriptKind.JSX;
+  if (ext === '.js' || ext === '.mjs' || ext === '.cjs') return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+function getPropertyNameText(name: ts.PropertyName | undefined, sf: ts.SourceFile): string | undefined {
+  if (!name) return undefined;
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) || ts.isPrivateIdentifier(name)) {
+    return name.text;
+  }
+  return name.getText(sf);
+}
+
+function languageToExt(language?: string): string {
+  switch ((language ?? 'typescript').toLowerCase()) {
+    case 'python':     return 'py';
+    case 'javascript': return 'js';
+    case 'go':         return 'go';
+    case 'rust':       return 'rs';
+    case 'java':       return 'java';
+    default:           return 'ts';
+  }
+}
+
+export function resolveCodeFile(
+  yamlPath: string,
+  contract: IntentContract | {
+    module: string;
+    language?: string;
+    targetClass?: string;
+    targetMethod?: string;
+    target_class?: string;
+    target_method?: string;
+  },
+  root: string,
+): string {
+  const [mod, sub] = contract.module.split('/');
+  const ext        = languageToExt(contract.language);
+  const dir        = path.dirname(yamlPath);
+  const rawTarget  = ('targetClass' in contract ? contract.targetClass : undefined)
+    ?? ('target_class' in contract ? contract.target_class : undefined);
+  const className  = extractLeafClassName(rawTarget);
+
+  if (className) {
+    const cohesiveCandidates = [
+      path.resolve(dir, '..', 'src', `${className}.${ext}`),
+      ...(mod ? [path.join(root, 'fase0', mod, 'src', `${className}.${ext}`)] : []),
+      ...(mod ? [path.join(root, 'src', mod, `${className}.${ext}`)] : []),
+      path.join(root, 'src', `${className}.${ext}`),
+      path.join(dir, `${className}.${ext}`),
+    ];
+
+    for (const candidate of cohesiveCandidates) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+
+    // Fallback para arquivos legados por submódulo, caso existam em disco
+    const legacyCandidates = [
+      ...(sub ? [path.join(dir, `${sub}.${ext}`)] : []),
+      ...(mod && sub ? [path.join(root, 'src', mod, `${sub}.${ext}`)] : []),
+    ];
+    for (const candidate of legacyCandidates) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+
+    // Nenhum arquivo existe ainda: aponta para o caminho coeso preferencial
+    return cohesiveCandidates[0];
+  }
+
+  const legacyCandidates = [
+    path.join(dir, `${sub}.${ext}`),
+    ...(mod && sub ? [path.join(root, 'src', mod, `${sub}.${ext}`)] : []),
+  ];
+  for (const candidate of legacyCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  return legacyCandidates[0];
+}
+
+export function findClassMethodInAst(
+  code: string,
+  targetClass: string,
+  targetMethod?: string,
+  filePath = 'source.ts',
+): ClassMethodAstMatch {
+  const leafClass = extractLeafClassName(targetClass) ?? targetClass;
+  const sf        = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, getScriptKind(filePath));
+
+  const availableClasses: string[] = [];
+  const availableMethods: string[] = [];
+  let classFound  = false;
+  let methodFound = false;
+  let foundLine: number | undefined;
+
+  const inspectClassMembers = (members: ts.NodeArray<ts.ClassElement>) => {
+    for (const member of members) {
+      if (ts.isConstructorDeclaration(member)) {
+        availableMethods.push('constructor');
+        if (targetMethod === 'constructor') {
+          methodFound = true;
+          foundLine = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
+        }
+        continue;
+      }
+
+      if (ts.isMethodDeclaration(member)) {
+        const mName = getPropertyNameText(member.name, sf);
+        if (mName) {
+          availableMethods.push(mName);
+          if (targetMethod && mName === targetMethod) {
+            methodFound = true;
+            foundLine = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
+          }
+        }
+        continue;
+      }
+
+      if (ts.isGetAccessorDeclaration(member)) {
+        const mName = getPropertyNameText(member.name, sf);
+        if (mName) {
+          availableMethods.push(mName);
+          if (targetMethod && (mName === targetMethod || targetMethod === `get ${mName}`)) {
+            methodFound = true;
+            foundLine = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
+          }
+        }
+        continue;
+      }
+
+      if (ts.isSetAccessorDeclaration(member)) {
+        const mName = getPropertyNameText(member.name, sf);
+        if (mName) {
+          availableMethods.push(mName);
+          if (targetMethod && (mName === targetMethod || targetMethod === `set ${mName}`)) {
+            methodFound = true;
+            foundLine = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
+          }
+        }
+        continue;
+      }
+
+      if (
+        ts.isPropertyDeclaration(member)
+        && member.initializer
+        && (ts.isArrowFunction(member.initializer) || ts.isFunctionExpression(member.initializer))
+      ) {
+        const mName = getPropertyNameText(member.name, sf);
+        if (mName) {
+          availableMethods.push(mName);
+          if (targetMethod && mName === targetMethod) {
+            methodFound = true;
+            foundLine = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
+          }
+        }
+      }
+    }
+  };
+
+  const inspectedClasses = new Set<ts.Node>();
+  const registerClass = (classNode: ts.ClassLikeDeclaration, name: string, aliasName?: string) => {
+    if (inspectedClasses.has(classNode)) return;
+    inspectedClasses.add(classNode);
+    if (!availableClasses.includes(name)) availableClasses.push(name);
+    if (
+      name === leafClass
+      || name === targetClass
+      || (aliasName !== undefined && (aliasName === leafClass || aliasName === targetClass))
+    ) {
+      classFound = true;
+      inspectClassMembers(classNode.members);
+    }
+  };
+
+  const visit = (node: ts.Node) => {
+    if (ts.isClassDeclaration(node) && node.name) {
+      registerClass(node, node.name.text);
+    } else if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && ts.isClassExpression(node.initializer)
+    ) {
+      registerClass(node.initializer, node.initializer.name?.text ?? node.name.text, node.name.text);
+    } else if (ts.isClassExpression(node) && node.name) {
+      registerClass(node, node.name.text);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+
+  if (!targetMethod) {
+    methodFound = classFound;
+  }
+
+  return {
+    classFound,
+    methodFound,
+    className: leafClass,
+    availableClasses,
+    availableMethods,
+    line: foundLine,
+  };
+}
+
+// ── Análise estática baseada em AST TypeScript (I13) ─────────────
+
+function extractConstraintDescriptions(intent: IntentYaml | IntentContract): string[] {
+  return intent.constraints.map(c =>
+    typeof c === 'string' ? c : (typeof c?.description === 'string' ? c.description : formatConstraint(c))
+  );
+}
+
+function collectArgumentTokens(arg: ts.Node, tokens: string[]): void {
+  if (ts.isIdentifier(arg)) {
+    tokens.push(arg.text);
+  } else if (ts.isPropertyAccessExpression(arg)) {
+    tokens.push(arg.name.text);
+  } else if (
+    ts.isStringLiteral(arg)
+    || ts.isNoSubstitutionTemplateLiteral(arg)
+    || ts.isTemplateHead(arg)
+    || ts.isTemplateMiddle(arg)
+    || ts.isTemplateTail(arg)
+  ) {
+    tokens.push(arg.text);
+  }
+  ts.forEachChild(arg, child => collectArgumentTokens(child, tokens));
+}
+
+function isErrorOrRejectionReturn(stmt: ts.ReturnStatement): boolean {
+  const expr = stmt.expression;
+  if (!expr) return false;
+
+  if (expr.kind === ts.SyntaxKind.FalseKeyword || expr.kind === ts.SyntaxKind.NullKeyword) {
+    return true;
+  }
+
+  if (ts.isNewExpression(expr)) {
+    const target = ts.isIdentifier(expr.expression)
+      ? expr.expression.text
+      : ts.isPropertyAccessExpression(expr.expression)
+        ? expr.expression.name.text
+        : '';
+    if (/error|exception|failure/i.test(target)) return true;
+  }
+
+  if (ts.isObjectLiteralExpression(expr)) {
+    for (const prop of expr.properties) {
+      if (ts.isPropertyAssignment(prop)) {
+        const key = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text.toLowerCase() : '';
+        if ((key === 'ok' || key === 'valid' || key === 'success') && prop.initializer.kind === ts.SyntaxKind.FalseKeyword) {
+          return true;
+        }
+        if (key === 'error' || key === 'errors' || key === 'err' || key === 'rejection') {
+          return true;
+        }
+        if (key === 'status' && ts.isNumericLiteral(prop.initializer) && Number(prop.initializer.text) >= 400) {
+          return true;
+        }
+      } else if (ts.isShorthandPropertyAssignment(prop)) {
+        const key = prop.name.text.toLowerCase();
+        if (key === 'error' || key === 'errors' || key === 'err') return true;
+      }
     }
   }
 
-  for (const { keywords, codePattern, label } of CONSTRAINT_CHECKS) {
-    const hasConstraint = intent.constraints.some(c => keywords.test(c));
-    if (hasConstraint && !codePattern.test(code)) {
-      violations.push(`Constraint requer ${label}, mas não foi encontrado no código`);
+  if (ts.isCallExpression(expr)) {
+    const calleeName = ts.isIdentifier(expr.expression)
+      ? expr.expression.text
+      : ts.isPropertyAccessExpression(expr.expression)
+        ? expr.expression.name.text
+        : '';
+    if (/^(reject|fail|err|badRequest|unauthorized|forbidden)$/i.test(calleeName)) {
+      return true;
+    }
+    // Ex.: return res.status(400).json(...)
+    let cur: ts.Expression = expr;
+    while (ts.isCallExpression(cur)) {
+      if (
+        ts.isPropertyAccessExpression(cur.expression)
+        && cur.expression.name.text === 'status'
+        && cur.arguments.length > 0
+        && ts.isNumericLiteral(cur.arguments[0])
+        && Number(cur.arguments[0].text) >= 400
+      ) {
+        return true;
+      }
+      if (ts.isPropertyAccessExpression(cur.expression)) {
+        cur = cur.expression.expression;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return false;
+}
+
+function branchContainsRejection(node: ts.Node): boolean {
+  if (ts.isThrowStatement(node)) return true;
+  if (ts.isReturnStatement(node)) return isErrorOrRejectionReturn(node);
+
+  // Não atravessa o corpo de funções internas aninhadas
+  if (
+    ts.isFunctionDeclaration(node)
+    || ts.isFunctionExpression(node)
+    || ts.isArrowFunction(node)
+    || ts.isMethodDeclaration(node)
+  ) {
+    return false;
+  }
+
+  let found = false;
+  ts.forEachChild(node, child => {
+    if (!found && branchContainsRejection(child)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function isTrivialBooleanCondition(expr: ts.Expression): boolean {
+  let cur = expr;
+  while (ts.isParenthesizedExpression(cur)) {
+    cur = cur.expression;
+  }
+  return cur.kind === ts.SyntaxKind.TrueKeyword || cur.kind === ts.SyntaxKind.FalseKeyword;
+}
+
+function findTargetAstNodes(
+  sf: ts.SourceFile,
+  targetClass?: string,
+  targetMethod?: string,
+): ts.Node[] {
+  if (!targetClass && !targetMethod) return [];
+
+  const leafClass = extractLeafClassName(targetClass);
+  const matchedClasses: ts.ClassLikeDeclaration[] = [];
+  const seenClasses = new Set<ts.Node>();
+
+  const maybeAddClass = (classNode: ts.ClassLikeDeclaration, name: string, aliasName?: string) => {
+    if (seenClasses.has(classNode)) return;
+    if (
+      !targetClass
+      || name === leafClass
+      || name === targetClass
+      || (aliasName !== undefined && (aliasName === leafClass || aliasName === targetClass))
+    ) {
+      seenClasses.add(classNode);
+      matchedClasses.push(classNode);
+    }
+  };
+
+  if (targetClass) {
+    const collectClasses = (node: ts.Node) => {
+      if (ts.isClassDeclaration(node) && node.name) {
+        maybeAddClass(node, node.name.text);
+      } else if (
+        ts.isVariableDeclaration(node)
+        && ts.isIdentifier(node.name)
+        && node.initializer
+        && ts.isClassExpression(node.initializer)
+      ) {
+        maybeAddClass(node.initializer, node.initializer.name?.text ?? node.name.text, node.name.text);
+      } else if (ts.isClassExpression(node) && node.name) {
+        maybeAddClass(node, node.name.text);
+      }
+      ts.forEachChild(node, collectClasses);
+    };
+    collectClasses(sf);
+
+    if (matchedClasses.length === 0) return [];
+    if (!targetMethod) return matchedClasses;
+
+    const matchedMembers: ts.Node[] = [];
+    for (const cls of matchedClasses) {
+      for (const member of cls.members) {
+        if (ts.isConstructorDeclaration(member)) {
+          if (targetMethod === 'constructor') matchedMembers.push(member);
+          continue;
+        }
+        if (ts.isMethodDeclaration(member)) {
+          const mName = getPropertyNameText(member.name, sf);
+          if (mName === targetMethod) matchedMembers.push(member);
+          continue;
+        }
+        if (ts.isGetAccessorDeclaration(member)) {
+          const mName = getPropertyNameText(member.name, sf);
+          if (mName && (mName === targetMethod || targetMethod === `get ${mName}`)) {
+            matchedMembers.push(member);
+          }
+          continue;
+        }
+        if (ts.isSetAccessorDeclaration(member)) {
+          const mName = getPropertyNameText(member.name, sf);
+          if (mName && (mName === targetMethod || targetMethod === `set ${mName}`)) {
+            matchedMembers.push(member);
+          }
+          continue;
+        }
+        if (
+          ts.isPropertyDeclaration(member)
+          && member.initializer
+          && (ts.isArrowFunction(member.initializer) || ts.isFunctionExpression(member.initializer))
+        ) {
+          const mName = getPropertyNameText(member.name, sf);
+          if (mName === targetMethod) matchedMembers.push(member);
+        }
+      }
+    }
+    return matchedMembers;
+  }
+
+  // targetMethod sem targetClass: procura função ou método correspondente
+  const matchedStandalone: ts.Node[] = [];
+  const collectStandalone = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === targetMethod) {
+      matchedStandalone.push(node);
+    } else if (ts.isMethodDeclaration(node) && getPropertyNameText(node.name, sf) === targetMethod) {
+      matchedStandalone.push(node);
+    } else if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.name.text === targetMethod
+      && node.initializer
+      && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+    ) {
+      matchedStandalone.push(node.initializer);
+    }
+    ts.forEachChild(node, collectStandalone);
+  };
+  collectStandalone(sf);
+  return matchedStandalone;
+}
+
+function analyzeStaticTypeScript(
+  code: string,
+  constraintTexts: string[],
+  filePath = 'source.ts',
+  scope?: { targetClass?: string; targetMethod?: string },
+): { violations: string[]; critical: boolean } {
+  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, getScriptKind(filePath));
+  const violations = new Set<string>();
+  let critical = false;
+
+  // Sinais estruturais reais coletados da AST executável (zero comentários)
+  let hasLockout     = false;
+  let hasJwt         = false;
+  let hasHash        = false;
+  let hasValidation  = false;
+  let hasTransaction = false;
+  let hasSqlBegin    = false;
+  let hasSqlCommit   = false;
+
+  const inspectStringLiteralText = (text: string) => {
+    if (SELECT_STAR_RE.test(text)) {
+      violations.add('SELECT * pode expor dados desnecessários');
+    }
+    if (/\bBEGIN\b/i.test(text))  hasSqlBegin  = true;
+    if (/\bCOMMIT\b/i.test(text)) hasSqlCommit = true;
+  };
+
+  const visit = (node: ts.Node) => {
+    // 1. Literais de string / template executáveis (nunca comentários)
+    if (
+      ts.isStringLiteral(node)
+      || ts.isNoSubstitutionTemplateLiteral(node)
+      || ts.isTemplateHead(node)
+      || ts.isTemplateMiddle(node)
+      || ts.isTemplateTail(node)
+    ) {
+      inspectStringLiteralText(node.text);
+    }
+
+    // 2. Chamadas de função (CallExpression)
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+
+      if (ts.isIdentifier(expr)) {
+        const fnName = expr.text;
+
+        if (fnName === 'eval' || fnName === 'Function') {
+          violations.add('eval() pode causar injeção de código');
+          critical = true;
+        }
+        if (LOCKOUT_RE.test(fnName))     hasLockout     = true;
+        if (JWT_FN_RE.test(fnName))      hasJwt         = true;
+        if (HASH_FN_RE.test(fnName))     hasHash        = true;
+        if (VALIDATE_FN_RE.test(fnName)) hasValidation  = true;
+        if (TRANSACTION_RE.test(fnName)) hasTransaction = true;
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const methodName = expr.name.text;
+        const objName    = ts.isIdentifier(expr.expression) ? expr.expression.text : '';
+
+        // console.(log|info|debug|warn|error)(...)
+        if (objName === 'console' && CONSOLE_LOG_METHODS.has(methodName)) {
+          const tokens: string[] = [];
+          for (const arg of node.arguments) {
+            collectArgumentTokens(arg, tokens);
+          }
+          if (tokens.some(t => SENSITIVE_CREDENTIAL_RE.test(t))) {
+            violations.add('Credencial exposta em log');
+            critical = true;
+          }
+          if (tokens.some(t => SENSITIVE_TOKEN_RE.test(t))) {
+            violations.add('Token exposto em log');
+          }
+        }
+
+        // globalThis.eval / window.eval / global.eval
+        if (methodName === 'eval' && ['globalThis', 'window', 'global'].includes(objName)) {
+          violations.add('eval() pode causar injeção de código');
+          critical = true;
+        }
+
+        // Math.random()
+        if (objName === 'Math' && methodName === 'random') {
+          violations.add('Math.random() não é seguro para criptografia');
+        }
+
+        // Constraints por chamada de método
+        if (LOCKOUT_RE.test(methodName))                                            hasLockout     = true;
+        if ((objName.toLowerCase() === 'jwt' && methodName === 'sign') || JWT_FN_RE.test(methodName)) hasJwt = true;
+        if (HASH_OBJ_RE.test(objName) || HASH_METHOD_RE.test(methodName))           hasHash        = true;
+        if (VALIDATE_FN_RE.test(methodName) && !(objName === 'JSON' && methodName === 'parse')) hasValidation = true;
+        if (TRANSACTION_RE.test(methodName))                                        hasTransaction = true;
+      }
+    }
+
+    // 3. Instanciações (NewExpression) — new Function(...) / new LockoutError(...)
+    if (ts.isNewExpression(node)) {
+      const targetName = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.name.text
+          : '';
+      if (targetName === 'Function') {
+        violations.add('eval() pode causar injeção de código');
+        critical = true;
+      }
+      if (/lockout/i.test(targetName)) {
+        hasLockout = true;
+      }
+    }
+
+    // 4. Propriedade expiresIn em objeto literal (configuração de expiração JWT)
+    if (ts.isPropertyAssignment(node)) {
+      const propName = getPropertyNameText(node.name, sf);
+      if (propName === 'expiresIn') hasJwt = true;
+    } else if (ts.isShorthandPropertyAssignment(node)) {
+      if (node.name.text === 'expiresIn') hasJwt = true;
+    }
+
+    // 5. Acesso a propriedades ou identificadores em expressões de lockout/attempts
+    if (ts.isPropertyAccessExpression(node) && LOCKOUT_RE.test(node.name.text)) {
+      hasLockout = true;
+    } else if (
+      (ts.isBinaryExpression(node) || ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
+      && (
+        (ts.isBinaryExpression(node) && (
+          (ts.isIdentifier(node.left) && LOCKOUT_RE.test(node.left.text))
+          || (ts.isIdentifier(node.right) && LOCKOUT_RE.test(node.right.text))
+        ))
+        || ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
+          && ts.isIdentifier(node.operand) && LOCKOUT_RE.test(node.operand.text))
+      )
+    ) {
+      hasLockout = true;
+    }
+
+    // 6. Controle de fluxo real de validação: IfStatement com condição não-trivial + throw/return de erro
+    if (ts.isIfStatement(node) && !isTrivialBooleanCondition(node.expression)) {
+      if (
+        branchContainsRejection(node.thenStatement)
+        || (node.elseStatement ? branchContainsRejection(node.elseStatement) : false)
+      ) {
+        hasValidation = true;
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  const targetNodes = findTargetAstNodes(sf, scope?.targetClass, scope?.targetMethod);
+  if (targetNodes.length > 0) {
+    for (const targetNode of targetNodes) {
+      visit(targetNode);
+    }
+  } else {
+    visit(sf);
+  }
+
+  if (hasSqlBegin && hasSqlCommit) {
+    hasTransaction = true;
+  }
+
+  const constraintRequirements: Array<{ keywords: RegExp; satisfied: boolean; label: string }> = [
+    { keywords: /bloquear|lockout|tentativa/i, satisfied: hasLockout,     label: 'mecanismo de lockout' },
+    { keywords: /jwt|token.*expir/i,           satisfied: hasJwt,         label: 'geração de JWT' },
+    { keywords: /hash|bcrypt|argon/i,          satisfied: hasHash,        label: 'hash de senha' },
+    { keywords: /validar|validação/i,          satisfied: hasValidation,  label: 'validação de entrada' },
+    { keywords: /transação|transaction/i,      satisfied: hasTransaction, label: 'transação de banco' },
+  ];
+
+  for (const req of constraintRequirements) {
+    const hasConstraint = constraintTexts.some(c => req.keywords.test(c));
+    if (hasConstraint && !req.satisfied) {
+      violations.add(`Constraint requer ${req.label}, mas não foi encontrado no código`);
       critical = true;
     }
   }
 
-  return { violations, critical };
+  return { violations: [...violations], critical };
+}
+
+function stripPythonComments(code: string): string {
+  return code
+    .split('\n')
+    .map(line => {
+      let inSingle = false;
+      let inDouble = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        const prev = i > 0 ? line[i - 1] : '';
+        if (ch === "'" && !inDouble && prev !== '\\') inSingle = !inSingle;
+        else if (ch === '"' && !inSingle && prev !== '\\') inDouble = !inDouble;
+        else if (ch === '#' && !inSingle && !inDouble) return line.slice(0, i);
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+function analyzeStaticFallback(
+  code: string,
+  constraintTexts: string[],
+  lang: string,
+): { violations: string[]; critical: boolean } {
+  const cleanCode = lang === 'python'
+    ? stripPythonComments(code)
+    : code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+
+  const violations = new Set<string>();
+  let critical = false;
+
+  if (/(?:print|logging\.\w+|console\.\w+)\s*\(.*(?:password|senha|secret|passwd)/i.test(cleanCode)) {
+    violations.add('Credencial exposta em log');
+    critical = true;
+  }
+  if (/(?:print|logging\.\w+|console\.\w+)\s*\(.*token/i.test(cleanCode)) {
+    violations.add('Token exposto em log');
+  }
+  if (/\beval\s*\(/.test(cleanCode)) {
+    violations.add('eval() pode causar injeção de código');
+    critical = true;
+  }
+  if (/['"`][^'"`]*\bSELECT\s+\*[^'"`]*['"`]/i.test(cleanCode)) {
+    violations.add('SELECT * pode expor dados desnecessários');
+  }
+
+  const checks: Array<{ keywords: RegExp; pattern: RegExp; label: string }> = [
+    { keywords: /bloquear|lockout|tentativa/i, pattern: /\b(?:get_attempts|getAttempts|lockout|attempt|failed_login|failedLogin)\b/i, label: 'mecanismo de lockout' },
+    { keywords: /jwt|token.*expir/i,           pattern: /\b(?:sign_jwt|jwt\.encode|create_token|expires_in|expiresIn)\b/i,            label: 'geração de JWT' },
+    { keywords: /hash|bcrypt|argon/i,          pattern: /\b(?:bcrypt|argon2|hashlib|scrypt|pbkdf2)\b/i,                               label: 'hash de senha' },
+    { keywords: /validar|validação/i,          pattern: /\b(?:validate\w*|is_valid\w*|assert\w*)\s*\(|if\b[^\n:]*:\s*(?:\n\s+)?raise\b/i, label: 'validação de entrada' },
+    { keywords: /transação|transaction/i,      pattern: /\b(?:transaction|begin_transaction)\b|\bBEGIN\b[\s\S]*\bCOMMIT\b/i,          label: 'transação de banco' },
+  ];
+
+  for (const chk of checks) {
+    if (constraintTexts.some(c => chk.keywords.test(c)) && !chk.pattern.test(cleanCode)) {
+      violations.add(`Constraint requer ${chk.label}, mas não foi encontrado no código`);
+      critical = true;
+    }
+  }
+
+  return { violations: [...violations], critical };
+}
+
+export function analyzeStatic(
+  code: string,
+  intent: IntentYaml | IntentContract,
+  filePath?: string,
+): {
+  violations: string[];
+  critical: boolean;
+} {
+  const constraintTexts = extractConstraintDescriptions(intent);
+  const lang = (
+    intent.language
+    ?? (filePath?.endsWith('.py') ? 'python' : 'typescript')
+  ).toLowerCase();
+
+  const targetClass = 'targetClass' in intent
+    ? intent.targetClass
+    : ('target_class' in intent ? intent.target_class : undefined);
+  const targetMethod = 'targetMethod' in intent
+    ? intent.targetMethod
+    : ('target_method' in intent ? intent.target_method : undefined);
+
+  if (lang === 'typescript' || lang === 'javascript') {
+    return analyzeStaticTypeScript(code, constraintTexts, filePath ?? 'source.ts', { targetClass, targetMethod });
+  }
+
+  return analyzeStaticFallback(code, constraintTexts, lang);
 }
 
 // ── Verificação de testes ────────────────────────────────────────
 
-export function resolveTestFiles(yamlPath: string, sub: string, testSfx: string, root: string): string[] {
+export function resolveTestFiles(
+  yamlPath: string,
+  sub: string,
+  testSfx: string,
+  root: string,
+  targetClass?: string,
+): string[] {
   const dir = path.dirname(yamlPath);
   const found = new Set<string>();
   const sibling = path.join(dir, `${sub}${testSfx}`);
   if (fs.existsSync(sibling)) found.add(sibling);
 
+  const className = extractLeafClassName(targetClass);
+  if (className) {
+    for (const candidate of [
+      path.join(dir, `${className}${testSfx}`),
+      path.resolve(dir, '..', 'src', '__tests__', `${className}${testSfx}`),
+      path.resolve(dir, '..', '__tests__', `${className}${testSfx}`),
+      path.resolve(dir, '..', 'test', `${className}${testSfx}`),
+      path.resolve(dir, '..', 'src', `${className}${testSfx}`),
+    ]) {
+      if (fs.existsSync(candidate)) found.add(candidate);
+    }
+  }
+
   const stop = path.resolve(root);
   let cur = path.resolve(dir);
   while (true) {
-    for (const candidate of [
+    const candidates = [
       path.join(cur, '__tests__', `${sub}${testSfx}`),
       path.join(cur, 'src', '__tests__', `${sub}${testSfx}`),
-    ]) {
+    ];
+    if (className) {
+      candidates.push(
+        path.join(cur, '__tests__', `${className}${testSfx}`),
+        path.join(cur, 'src', '__tests__', `${className}${testSfx}`),
+        path.join(cur, 'test', `${className}${testSfx}`),
+      );
+    }
+    for (const candidate of candidates) {
       if (fs.existsSync(candidate)) found.add(candidate);
     }
     if (cur === stop) break;
@@ -147,55 +889,92 @@ export function checkAcceptanceTests(
     .map(formatLabel);
 }
 
-// ── Verificação semântica via LLM (opcional) ─────────────────────
+// ── Verificação semântica via LlmProvider centralizado (I6) ──────
 
-async function verifySemantic(
-  intent: IntentYaml, code: string, apiKey: string, model: string
-): Promise<{ score: number; violations: string[]; status: 'ok' | 'warn' | 'drift' | 'unknown'; error?: string }> {
-  if (!apiKey) return { score: 0, violations: ['Análise semântica indisponível: ANTHROPIC_API_KEY não configurada.'], status: 'unknown' };
+export async function verifySemantic(
+  intent: IntentYaml | IntentContract,
+  code: string,
+  opts?: { apiKey?: string; provider?: LlmProvider },
+): Promise<SemanticVerifyResult> {
+  let provider = opts?.provider;
+  if (!provider) {
+    const apiKey = opts?.apiKey ?? process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN ?? '';
+    if (!apiKey) {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: ANTHROPIC_API_KEY não configurada.'],
+        status: 'unknown',
+      };
+    }
+    provider = new AnthropicProvider(opts?.apiKey ? { apiKey: opts.apiKey } : undefined);
+  }
+
+  const targetClass  = 'targetClass' in intent
+    ? intent.targetClass
+    : ('target_class' in intent ? intent.target_class : undefined);
+  const targetMethod = 'targetMethod' in intent
+    ? intent.targetMethod
+    : ('target_method' in intent ? intent.target_method : undefined);
+  const formattedConstraints = intent.constraints.map(c => formatConstraint(c)).join('; ');
+  const formattedAcceptance  = intent.acceptance.map(a => formatAcceptance(a)).join('; ');
+
+  const userLines = [
+    `INTENÇÃO: ${intent.intent}`,
+    ...(targetClass ? [`CLASSE ALVO: ${targetClass}`] : []),
+    ...(targetMethod ? [`MÉTODO ALVO: ${targetMethod}`] : []),
+    `CONSTRAINTS: ${formattedConstraints}`,
+    `ACCEPTANCE: ${formattedAcceptance}`,
+    `CÓDIGO (até 16000 chars — arquivos maiores são truncados):\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``,
+  ];
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key':    apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 512,
-        system: [{
-          type: 'text',
-          text: [
-            'Analise o alinhamento entre intenção e código.',
-            'Retorne APENAS JSON: { "score": 0-100, "violations": string[], "status": "ok"|"warn"|"drift" }',
-          ].join('\n'),
-          cache_control: { type: 'ephemeral' },
-        }],
-        messages: [{
-          role: 'user',
-          content: [
-            `INTENÇÃO: ${intent.intent}`,
-            `CONSTRAINTS: ${intent.constraints.join('; ')}`,
-            `ACCEPTANCE: ${intent.acceptance.join('; ')}`,
-            `CÓDIGO (até 16000 chars — arquivos maiores são truncados):\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``,
-          ].join('\n'),
-        }],
-      }),
+    const raw = await provider.completeJson({
+      system: [
+        'Analise o alinhamento entre intenção e código.',
+        'Retorne APENAS JSON: { "score": 0-100, "violations": string[], "status": "ok"|"warn"|"drift" }',
+      ].join('\n'),
+      user: userLines.join('\n'),
+      schemaName: 'idd-verify-semantic',
+      schema: SEMANTIC_VERIFY_SCHEMA,
+      effort: 'medium',
+      maxTokens: 1024,
     });
 
-    if (!res.ok) return { score: 0, violations: [`Análise semântica indisponível: Claude API retornou HTTP ${res.status}.`], status: 'unknown' };
+    if (!raw || typeof raw !== 'object') {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: resposta inválida do provedor LLM.'],
+        status: 'unknown',
+      };
+    }
 
-    const data = await res.json() as { content: Array<{ type: string; text: string }> };
-    const text = data.content.find(b => b.type === 'text')?.text ?? '{}';
-    const clean = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-    const parsed = JSON.parse(clean);
-    const score = typeof parsed.score === 'number' ? parsed.score : 0;
-    const status = parsed.status === 'drift' || parsed.status === 'warn' || parsed.status === 'ok' ? parsed.status : score < 50 ? 'drift' : score < 80 ? 'warn' : 'ok';
-    return { score, violations: Array.isArray(parsed.violations) ? parsed.violations : [], status };
-  } catch (error) {
-    return { score: 0, violations: [`Análise semântica indisponível: ${error instanceof Error ? error.message : 'erro desconhecido'}.`], status: 'unknown' };
+    const parsed = raw as Record<string, unknown>;
+    if (typeof parsed.score !== 'number' || Number.isNaN(parsed.score)) {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: score numérico ausente na resposta do provedor LLM.'],
+        status: 'unknown',
+      };
+    }
+
+    const score = Math.max(0, Math.min(100, parsed.score));
+    const status: 'ok' | 'warn' | 'drift' =
+      parsed.status === 'drift' || parsed.status === 'warn' || parsed.status === 'ok'
+        ? parsed.status
+        : score < 50 ? 'drift' : score < 80 ? 'warn' : 'ok';
+    const violations = Array.isArray(parsed.violations)
+      ? parsed.violations.map(v => String(v))
+      : [];
+
+    return { score, violations, status };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'erro desconhecido';
+    return {
+      score: 0,
+      violations: [`Análise semântica indisponível: ${msg}.`],
+      status: 'unknown',
+      error: msg,
+    };
   }
 }
 
@@ -210,17 +989,16 @@ export async function cmdVerify(args: string[]): Promise<void> {
   const threshold      = Number(args.find(a => a.startsWith('--threshold='))?.split('=')[1] ?? cfg.drift_threshold);
   const semantic       = args.includes('--semantic');
   const semanticRequired = args.includes('--semantic-required');
-  const stagedOnly     = args.includes('--staged');
   const target         = args.find(a => !a.startsWith('--'));
 
   header('verify');
 
   const root   = findProjectRoot() ?? process.cwd();
+  loadDotEnv(root);
   const store  = new Store(root);
   store.open();
 
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? '';
-  const model  = process.env.IDD_MODEL ?? 'claude-sonnet-5';
+  const apiKey = process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN ?? '';
 
   // Coletar arquivos .intent.yaml
   const yamlFiles = collectYamlFiles(root, target);
@@ -255,6 +1033,8 @@ export async function cmdVerify(args: string[]): Promise<void> {
       : Array.isArray((rawDoc as any)?.constraints)
         ? (rawDoc as any).constraints.map((c: unknown) => typeof c === 'string' ? c : String((c as any)?.description ?? ''))
         : [];
+    const targetClass  = parsed.ok ? parsed.contract.targetClass  : (rawDoc as any)?.target_class;
+    const targetMethod = parsed.ok ? parsed.contract.targetMethod : (rawDoc as any)?.target_method;
     const intent: IntentYaml = {
       intent: parsed.ok ? parsed.contract.intent : String((rawDoc as any)?.intent ?? ''),
       module: parsed.ok ? parsed.contract.module : String((rawDoc as any)?.module ?? ''),
@@ -262,14 +1042,18 @@ export async function cmdVerify(args: string[]): Promise<void> {
       acceptance: acceptanceStruct.map(a => a.then),
       depends_on: parsed.ok ? parsed.contract.dependsOn : (rawDoc as any)?.depends_on,
       language: parsed.ok ? parsed.contract.language : (rawDoc as any)?.language,
+      target_class: targetClass,
+      target_method: targetMethod,
     };
 
     const [mod, sub] = intent.module.split('/');
-    const ext        = intent.language === 'python' ? 'py' : 'ts';
     const testSfx    = intent.language === 'python' ? '_test.py' : '.test.ts';
-    const dir        = path.dirname(yamlPath);
-    const codeFile   = path.join(dir, `${sub}.${ext}`);
-    const testFiles  = resolveTestFiles(yamlPath, sub, testSfx, root);
+    const codeFile   = resolveCodeFile(
+      yamlPath,
+      parsed.ok ? parsed.contract : { module: intent.module, language: intent.language, targetClass, targetMethod },
+      root,
+    );
+    const testFiles  = resolveTestFiles(yamlPath, sub, testSfx, root, targetClass);
 
     if (!fs.existsSync(codeFile)) {
       warn(`${intent.module} — código não gerado ainda (execute "idd generate ${intent.module}")`);
@@ -277,15 +1061,61 @@ export async function cmdVerify(args: string[]): Promise<void> {
         module: intent.module, status: 'warn', score: 0,
         violations: ['Código ainda não gerado'],
         missingTests: acceptanceStruct.map(a => contractVersion === '2.0' || strictTests ? `[${a.id}] ${a.then}` : a.then),
-        filePath: codeFile
+        filePath: codeFile,
       });
       continue;
     }
 
     const code = fs.readFileSync(codeFile, 'utf8');
 
-    // Análise estática
-    const { violations: staticViol, critical: staticCritical } = analyzeStatic(code, intent);
+    // Análise estática via AST TypeScript
+    let { violations: staticViol, critical: staticCritical } = analyzeStatic(
+      code,
+      parsed.ok ? parsed.contract : intent,
+      codeFile,
+    );
+
+    // Verificação AST determinística de existência da classe e método alvo em arquivos TS/JS coesos
+    const resolvedLang = (intent.language ?? 'typescript').toLowerCase();
+    if (targetClass && (resolvedLang === 'typescript' || resolvedLang === 'javascript')) {
+      const astMatch = findClassMethodInAst(code, targetClass, targetMethod, codeFile);
+      if (!astMatch.classFound) {
+        staticViol.push(`Classe alvo '${targetClass}' não encontrada em ${path.basename(codeFile)}`);
+        staticCritical = true;
+      } else if (targetMethod && !astMatch.methodFound) {
+        staticViol.push(`Método alvo '${targetClass}.${targetMethod}' não encontrado em ${path.basename(codeFile)}`);
+        staticCritical = true;
+      }
+    }
+
+    // Cerca de Mutação AST (INV-ENCAP-01 e INV-UI-04)
+    const allowedFields: string[] = parsed.ok
+      ? parsed.contract.behavioralContract.stateMutation.allowedFields
+      : (rawDoc as any)?.behavioral_contract?.state_mutation?.allowed_fields || (rawDoc as any)?.state_mutation?.allowed_fields || [];
+
+    const readOnlyFields: string[] = parsed.ok
+      ? parsed.contract.behavioralContract.stateMutation.readOnlyFields
+      : (rawDoc as any)?.behavioral_contract?.state_mutation?.read_only_fields || (rawDoc as any)?.state_mutation?.read_only_fields || [];
+
+    const leafClass = extractLeafClassName(targetClass);
+    for (const v of verificarCercaMutacao(code, codeFile, { targetClass: leafClass, targetMethod, allowedFields, readOnlyFields })) {
+      staticViol.push(v.mensagem);
+      staticCritical = true;
+      if (process.env.GITHUB_ACTIONS) {
+        console.error(`::error file=${codeFile},line=${v.mutacao.line},col=${v.mutacao.column}::${v.mensagem}`);
+      }
+    }
+
+    // Bijeção determinística .intent.yaml ↔ TSDoc (INV-AUTH-01)
+    if (parsed.ok && targetClass && targetMethod && (resolvedLang === 'typescript' || resolvedLang === 'javascript')) {
+      for (const v of verificarSincroniaTsdoc(code, codeFile, parsed.contract)) {
+        staticViol.push(v.mensagem);
+        staticCritical = true;
+        if (process.env.GITHUB_ACTIONS) {
+          console.error(`::error file=${codeFile},line=${v.line},col=${v.column}::${v.mensagem}`);
+        }
+      }
+    }
 
     // Dicionário Ubíquo (warn, nunca drift): linguagem fora do dicionário é ambiguidade latente
     let termViol: string[] = [];
@@ -305,7 +1135,11 @@ export async function cmdVerify(args: string[]): Promise<void> {
 
     if (semantic) {
       const spin = spinner(`${intent.module} — análise semântica...`);
-      ({ score: semanticScore, violations: semanticViol, status: semanticStatus } = await verifySemantic(intent, code, apiKey, model));
+      ({ score: semanticScore, violations: semanticViol, status: semanticStatus } = await verifySemantic(
+        parsed.ok ? parsed.contract : intent,
+        code,
+        { apiKey },
+      ));
       spin.stop(semanticStatus !== 'unknown' && semanticScore >= 80);
     }
 
@@ -321,7 +1155,7 @@ export async function cmdVerify(args: string[]): Promise<void> {
 
     results.push({
       module: intent.module, status, score,
-      violations: allViolations, missingTests, filePath: codeFile
+      violations: allViolations, missingTests, filePath: codeFile,
     });
 
     // Atualiza store e grava score histórico
@@ -345,7 +1179,7 @@ export async function cmdVerify(args: string[]): Promise<void> {
 
   table(
     ['módulo', 'status', 'score', 'violações', 'testes faltando'],
-    tableRows
+    tableRows,
   );
 
   // Detalhes de drift e avisos
@@ -355,7 +1189,11 @@ export async function cmdVerify(args: string[]): Promise<void> {
     for (const r of withIssues) {
       console.log(`  ${BOLD}${r.module}${RESET}`);
       for (const v of r.violations) {
-        const isCrit = FORBIDDEN.find(f => f.msg === v)?.sev === 'critical';
+        const isCrit = CRITICAL_VIOLATION_MESSAGES.has(v)
+          || v.startsWith('[INV-')
+          || v.startsWith('Constraint requer')
+          || v.startsWith('Classe alvo')
+          || v.startsWith('Método alvo');
         console.log(`    ${isCrit ? `${RED}✗` : `${YELLOW}⚠`}  ${v}${RESET}`);
       }
       for (const t of r.missingTests) {
@@ -366,21 +1204,21 @@ export async function cmdVerify(args: string[]): Promise<void> {
   }
 
   // Sumário
-  const ok    = results.filter(r => r.status === 'ok').length;
-  const drifts = results.filter(r => r.status === 'drift').length;
-  const warns  = results.filter(r => r.status === 'warn').length;
+  const ok       = results.filter(r => r.status === 'ok').length;
+  const drifts   = results.filter(r => r.status === 'drift').length;
+  const warns    = results.filter(r => r.status === 'warn').length;
   const unknowns = results.filter(r => r.status === 'unknown').length;
 
   console.log('');
   row('alinhadas',   `${GREEN}${ok}${RESET}`);
-  if (warns)  row('avisos',   `${YELLOW}${warns}${RESET}`);
-  if (drifts) row('drift',    `${RED}${drifts}${RESET}`);
+  if (warns)    row('avisos',        `${YELLOW}${warns}${RESET}`);
+  if (drifts)   row('drift',         `${RED}${drifts}${RESET}`);
   if (unknowns) row('inconclusivos', `${YELLOW}${unknowns}${RESET}`);
 
   store.close();
 
   const hasCritical = results.some(r => r.status === 'drift');
-  const hasUnknown = results.some(r => r.status === 'unknown');
+  const hasUnknown  = results.some(r => r.status === 'unknown');
   footer(hasUnknown
     ? 'Análise semântica inconclusiva — nenhuma conclusão de alinhamento foi emitida.'
     : hasCritical
@@ -392,6 +1230,7 @@ export async function cmdVerify(args: string[]): Promise<void> {
 
   if ((failOnCritical && hasCritical) || (semanticRequired && hasUnknown)) process.exit(1);
 }
+
 // ── idd verify --project ── governança de contextos (Camada 1) ──────
 
 const SOURCE_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
@@ -499,28 +1338,42 @@ async function cmdVerifyProject(args: string[]): Promise<void> {
     : 'Todos os contextos respeitam as dependências declaradas. ✓');
   if (violations.length > 0) process.exit(1);
 }
+
 // ── Helpers ──────────────────────────────────────────────────────
 
 function collectYamlFiles(root: string, target?: string): string[] {
   if (target) {
+    const directCandidates = [path.resolve(process.cwd(), target), path.resolve(root, target)];
+    for (const c of directCandidates) {
+      if (fs.existsSync(c)) {
+        const stat = fs.statSync(c);
+        if (stat.isFile() && c.endsWith('.intent.yaml')) return [c];
+        if (stat.isDirectory()) return findRecursive(c, '.intent.yaml');
+      }
+    }
     const [mod, sub] = target.split('/');
-    const candidates = [
-      path.join(root, 'src', mod, `${sub}.intent.yaml`),
-      path.join(root, mod, `${sub}.intent.yaml`),
-      path.join(process.cwd(), `${sub}.intent.yaml`),
-    ];
-    return candidates.filter(p => fs.existsSync(p));
+    if (mod && sub) {
+      const candidates = [
+        path.join(root, 'src', mod, `${sub}.intent.yaml`),
+        path.join(root, mod, `${sub}.intent.yaml`),
+        path.join(process.cwd(), `${sub}.intent.yaml`),
+      ];
+      return candidates.filter(p => fs.existsSync(p));
+    }
+    return [];
   }
   return findRecursive(process.cwd(), '.intent.yaml');
 }
 
+const IGNORED_VERIFY_DIRS = new Set(['node_modules', 'dist', 'out', '.vscode-test']);
+
 function findRecursive(dir: string, ext: string): string[] {
   const results: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+    if (entry.name.startsWith('.') || IGNORED_VERIFY_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory())           results.push(...findRecursive(full, ext));
-    else if (entry.name.endsWith(ext)) results.push(full);
+    if (entry.isDirectory()) results.push(...findRecursive(full, ext));
+    else if (entry.name.endsWith(ext) && entry.name !== 'project.intent.yaml') results.push(full);
   }
   return results;
 }

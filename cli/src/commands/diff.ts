@@ -5,6 +5,8 @@ import yaml      from 'js-yaml';
 import { header, footer, row, error, warn, info, spinner,
          BOLD, RESET, RED, GREEN, YELLOW, GRAY, CYAN, PURPLE, WHITE } from '../lib/ui.ts';
 import { Store, findProjectRoot } from '../lib/store.ts';
+import { loadDotEnv } from '../lib/security.ts';
+import { AnthropicProvider, resolverModelo, type LlmProvider } from '../lib/llm/index.ts';
 
 interface IntentYaml {
   intent:      string;
@@ -239,54 +241,100 @@ function buildIntentPanel(intent: IntentYaml): string[] {
   return lines;
 }
 
-// ── Análise LLM (opcional) ───────────────────────────────────────
+// ── Análise LLM (opcional, via LlmProvider — fail-closed) ────────
 
-async function llmDiff(intent: IntentYaml, code: string): Promise<{
-  summary:    string;
-  changes:    Array<{ line: number; issue: string; kind: 'drift' | 'warn' }>;
-}> {
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? '';
-  const model  = process.env.IDD_MODEL ?? 'claude-sonnet-5';
-  if (!apiKey) return { summary: '', changes: [] };
-
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key':    apiKey,
-      'anthropic-version': '2023-06-01',
+export const DIFF_SEMANTIC_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    changes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          line:  { type: 'number' },
+          issue: { type: 'string' },
+          kind:  { type: 'string', enum: ['drift', 'warn'] },
+        },
+        required: ['line', 'issue', 'kind'],
+        additionalProperties: false,
+      },
     },
-    body: JSON.stringify({
-      model,
-      max_tokens: 512,
-      system: [{
-        type: 'text',
-        text: [
-          'Analise desvios entre intenção e código.',
-          'Retorne APENAS JSON: { "summary": string, "changes": [{line: number, issue: string, kind: "drift"|"warn"}] }',
-          'Foque em desvios semânticos que análise estática não detecta.',
-        ].join('\n'),
-        cache_control: { type: 'ephemeral' },
-      }],
-      messages: [{
-        role: 'user',
-        content: [
-          `INTENÇÃO: ${intent.intent}`,
-          `CONSTRAINTS: ${intent.constraints.join('; ')}`,
-          `CÓDIGO:\n\`\`\`\n${code.slice(0, 2000)}\n\`\`\``,
-        ].join('\n'),
-      }],
-    }),
-  });
+  },
+  required: ['summary', 'changes'],
+  additionalProperties: false,
+};
 
-  if (!res.ok) return { summary: '', changes: [] };
+export interface LlmDiffResult {
+  summary: string;
+  changes: Array<{ line: number; issue: string; kind: 'drift' | 'warn' }>;
+  status:  'ok' | 'unknown';
+}
+
+export async function llmDiff(
+  intent: IntentYaml,
+  code: string,
+  opts?: { apiKey?: string; provider?: LlmProvider },
+): Promise<LlmDiffResult> {
+  let provider = opts?.provider;
+  if (!provider) {
+    const apiKey = opts?.apiKey ?? process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN ?? '';
+    if (!apiKey) {
+      return {
+        summary: 'Análise semântica indisponível: ANTHROPIC_API_KEY não configurada.',
+        changes: [],
+        status: 'unknown',
+      };
+    }
+    provider = new AnthropicProvider(opts?.apiKey ? { apiKey: opts.apiKey } : undefined);
+  }
+
   try {
-    const data = await res.json() as { content: Array<{ type: string; text: string }> };
-    const text = data.content.find(b => b.type === 'text')?.text ?? '{}';
-    const clean = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-    return JSON.parse(clean);
-  } catch {
-    return { summary: '', changes: [] };
+    const raw = await provider.completeJson({
+      system: [
+        'Analise desvios entre intenção e código.',
+        'Retorne APENAS JSON: { "summary": string, "changes": [{line: number, issue: string, kind: "drift"|"warn"}] }',
+        'Foque em desvios semânticos que análise estática não detecta.',
+      ].join('\n'),
+      user: [
+        `INTENÇÃO: ${intent.intent}`,
+        `CONSTRAINTS: ${intent.constraints.join('; ')}`,
+        `CÓDIGO (até 16000 chars):\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``,
+      ].join('\n'),
+      schemaName: 'idd-diff-semantic',
+      schema: DIFF_SEMANTIC_SCHEMA,
+      effort: 'medium',
+      maxTokens: 1024,
+    });
+
+    if (!raw || typeof raw !== 'object') {
+      return {
+        summary: 'Análise semântica indisponível: resposta inválida do provedor LLM.',
+        changes: [],
+        status: 'unknown',
+      };
+    }
+
+    const parsed = raw as Record<string, unknown>;
+    const summary = typeof parsed.summary === 'string' ? parsed.summary : '';
+    const changes = Array.isArray(parsed.changes)
+      ? parsed.changes
+          .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+          .map(c => ({
+            line:  typeof c.line === 'number' ? c.line : 1,
+            issue: typeof c.issue === 'string' ? c.issue : String(c.issue ?? ''),
+            kind:  (c.kind === 'drift' ? 'drift' : 'warn') as 'drift' | 'warn',
+          }))
+      : [];
+
+    return { summary, changes, status: 'ok' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'erro desconhecido';
+    return {
+      summary: `Análise semântica indisponível: ${msg}`,
+      changes: [],
+      status: 'unknown',
+    };
   }
 }
 
@@ -302,6 +350,7 @@ export async function cmdDiff(args: string[]): Promise<void> {
   header('diff');
 
   const root  = findProjectRoot() ?? process.cwd();
+  loadDotEnv(root);
   const store = new Store(root);
   store.open();
 
@@ -367,11 +416,11 @@ export async function cmdDiff(args: string[]): Promise<void> {
     const missingConstraints = findMissingConstraints(code, intent);
 
     // Análise semântica opcional
-    let llmResult: { summary: string; changes: Array<{ line: number; issue: string; kind: 'drift' | 'warn' }> } | null = null;
+    let llmResult: LlmDiffResult | null = null;
     if (semantic) {
-      const spin = spinner(`${intent.module} — análise semântica (LLM)...`);
+      const spin = spinner(`${intent.module} — análise semântica (${resolverModelo()})...`);
       llmResult  = await llmDiff(intent, code);
-      spin.stop(true);
+      spin.stop(llmResult.status === 'ok');
 
       // Aplica anotações LLM ao diff
       for (const change of llmResult.changes ?? []) {
@@ -383,11 +432,13 @@ export async function cmdDiff(args: string[]): Promise<void> {
       }
     }
 
-    const driftLines   = diff.filter(l => l.kind === 'drift');
-    const warnLines    = diff.filter(l => l.kind === 'warn');
-    const overallStatus =
-      driftLines.length > 0 || missingConstraints.some(m => m) ? 'drift' :
-      warnLines.length  > 0                                     ? 'warn'  : 'ok';
+    const driftLines      = diff.filter(l => l.kind === 'drift');
+    const warnLines       = diff.filter(l => l.kind === 'warn');
+    const semanticUnknown = semantic && llmResult?.status === 'unknown';
+    const overallStatus: 'ok' | 'warn' | 'drift' | 'unknown' =
+      semanticUnknown                                           ? 'unknown' :
+      driftLines.length > 0 || missingConstraints.some(m => m) ? 'drift'   :
+      warnLines.length  > 0                                     ? 'warn'    : 'ok';
 
     // Renderização
     if (splitView) {
@@ -431,18 +482,21 @@ export async function cmdDiff(args: string[]): Promise<void> {
 
     // Score final
     const score =
-      driftLines.length > 0 || missingConstraints.length > 0 ? 30 :
-      warnLines.length  > 0                                   ? 75 : 100;
+      semanticUnknown                                         ? null :
+      driftLines.length > 0 || missingConstraints.length > 0  ? 30   :
+      warnLines.length  > 0                                   ? 75   : 100;
 
     row('score de alinhamento',
-      score >= 90 ? `${GREEN}${score}%${RESET}` :
-      score >= 60 ? `${YELLOW}${score}%${RESET}` :
-                    `${RED}${score}%${RESET}`
+      score === null ? `${YELLOW}— (inconclusivo)${RESET}` :
+      score >= 90    ? `${GREEN}${score}%${RESET}` :
+      score >= 60    ? `${YELLOW}${score}%${RESET}` :
+                       `${RED}${score}%${RESET}`
     );
     row('status',
-      overallStatus === 'ok'    ? `${GREEN}alinhado${RESET}` :
-      overallStatus === 'drift' ? `${RED}drift detectado${RESET}` :
-                                  `${YELLOW}aviso${RESET}`
+      overallStatus === 'unknown' ? `${YELLOW}inconclusivo (fail-closed)${RESET}` :
+      overallStatus === 'ok'      ? `${GREEN}alinhado${RESET}` :
+      overallStatus === 'drift'   ? `${RED}drift detectado${RESET}` :
+                                    `${YELLOW}aviso${RESET}`
     );
   }
 
