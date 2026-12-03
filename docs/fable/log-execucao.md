@@ -171,3 +171,93 @@ Este documento registra faticamente cada comando executado, alteração de arqui
 ### 4. Auditoria Independente (Fase 2c — `idd-revisor`):
 - **Rodada 1 (`2026-11-29T00:55:00Z`):** `[ ] Ajustes Necessários` — 4 defeitos bloqueantes identificados (D: `yaml_snapshot` no Store; A: `opts.apiKey`/`loadDotEnv`; B: divergência `IDD_MODEL`; C: escopo AST de arquivo inteiro em vez de `targetMethod`) + 2 limpezas menores.
 - **Rodada 2 (`2026-11-29T01:08:00Z`):** **`[x] APROVADA (Selo: ✅ implementado e verificado)`** em `docs/fable/02-plano.md:29, 150-170`, com re-validação independente do coordenador (`tsc --noEmit` exit 0, `esbuild` 120ms, `verify-generate.test.ts` 25/25, `npm test` 41 arquivos / 1.128 testes, `dictionary check --strict` 0 avisos, `verify --project` 138 arquivos / 0 violações, `fase0 gate1` e `gate2` verdes) e 6 limitações residuais documentadas explicitamente.
+
+
+---
+
+## Entrega E03.5: Unificação da Fonte de Autoridade (CLI × ESLint × LSP) e Blindagem *Fail-Closed* IA/GitHub (Trilha A — R1, R3)
+
+- **Execução:** Rodada 1 (`2026-12-03T18:29:34Z`–`18:50:00Z`) + Rodada 2 pós-auditoria (`2026-12-03T19:03:24Z`–`19:10:00Z`)
+- **Status:** `[x] APROVADA` na Fase 2c — Rodada 2 (`2026-12-03T19:16:00Z`, selo `✅ implementado e verificado` em `docs/fable/02-plano.md`)
+
+### 1. Arquivos Criados e Modificados:
+- `cli/src/lib/tsdocSync.ts` *(criado)*:
+  - `parseTsDocBlock` (`:87-153`): parser TSDoc alinhado à semântica de `packages/eslint-plugin-idd/src/utils/tsdoc-parser.ts` (`@intent`, `@mutates` com suporte a `nenhum`/`none`/`-`/`—`, `@readonly`, `@invariant`).
+  - `verificarSincroniaTsdoc` (`:278-383`): verifica bijeção determinística `.intent.yaml` ↔ TSDoc via `ts.createSourceFile` + `ts.getLeadingCommentRanges` para métodos, acessores (`get`/`set`), construtores e propriedades-função; separa campos próprios da classe alvo conforme `cli/src/lib/fase0/tsdoc.ts:23-32` e emite violações críticas `[INV-AUTH-01]` para `@intent` divergente, `@mutates` fora de `allowed_fields`, campo `read_only_fields` em `@mutates`, `@mutates nenhum` quando `allowed_fields` não é vazio, omissão de `read_only_fields` em `@readonly` e ausência de TSDoc quando `requireTsdoc: true`.
+- `cli/src/commands/verify.ts`:
+  - Importação (`:17`) e integração de `verificarSincroniaTsdoc` (`:1109-1118`) imediatamente após `verificarCercaMutacao`, marcando `staticCritical = true` e emitindo anotação `::error` em `GITHUB_ACTIONS`; preservadas integralmente todas as linhas verificadas por `dictionary.test.ts` e `project.test.ts`.
+- `extensions/idd-core/src/lsp/tsDiagnostics.ts` *(criado — apenas TypeScript + `vscode-languageserver/node` + `@idd/core`, zero importação de `cli/src`)*:
+  - `normalizeOwnFields` (`:68-89`) e `toLspContract` (`:91-106`): normalizam campos qualificados (`Classe.campo` → `campo`, ignorando outras entidades) e definem `strictMutationScope = version === '2.0' || Boolean(targetMethod)` para bloquear mutações em contratos somente-leitura (`allowed_fields: []`).
+  - `resolveMethodBindings` (`:252-333`): vincula métodos/acessores/construtores/propriedades-função ao contrato `.intent.yaml` via decorator `@Intent(...)` OU por `(target_class, target_method)` sem decorator.
+  - `analyzeTypeScriptDiagnostics` (`:340-488`) e `buildTypeScriptCodeLenses` (`:490-519`): exigem receptor raiz `this` (incluindo `(this as any)`, `this!`, `const self = this`, `let s; s = this`), não disparam em `outroObj.campo = 1` nem em leitura unária `!this.campo`, e detectam atribuições, `++`/`--`, `delete`, mutadores de coleção (`push`, `splice`, etc., ignorando colaboradores não-coleção tipados), escritores reflexivos (`Object.assign(this, ...)`, `Reflect.set(this, ...)`) e acessos dinâmicos `this[k] = ...` (`code: 'idd.dynamic-mutation'`, `INV-UI-05`).
+- `extensions/idd-core/src/lsp/server.ts`:
+  - `uriToFsPath` (`:51-65`) e `onInitialize` (`:75-80`): corrigido bug Windows `rootUri` usando `fileURLToPath` com fallback para `workspaceFolders[0].uri` e `rootPath`.
+  - `loadWorkspaceContracts` (`:210-222`), `validateTypeScriptDocument` (`:228-231`) e `onCodeLens` (`:249-254`): conectados a `tsDiagnostics.ts`.
+- `cli/src/commands/review.ts`:
+  - `ModuleReview['status']` ampliado com `'unknown'` (`:36`); exportados `REVIEW_SEMANTIC_SCHEMA` (`:62-69`) e `reviewSemantic` (`:256-333`) via `LlmProvider` (`AnthropicProvider` ou provedor injetável, `code.slice(0, 16000)`), retornando estritamente `{ score: 0, violations: [...], status: 'unknown' }` em ausência de chave, erro de API ou JSON/score inválido (eliminado *fail-open* `{ score: 100, violations: [] }`).
+  - `loadDiskContracts` (`:97-126`) e `findDiskContractsForChange` (`:128-176`) integrados em `analyzeModules` (`:345-585`, mantendo assinatura retrocompatível com 7º parâmetro opcional `opts?: { provider?: LlmProvider }`): lê contratos `.intent.yaml` direto do disco quando o `Store` está vazio (runners efêmeros), resolve arquivos coesos por `target_class` (ex.: `fase0/racha-conta/src/Mesa.ts`) executando `analyzeStatic`, `verificarCercaMutacao` e `verificarSincroniaTsdoc`.
+  - `formatPrComment` (`:589-643`) exibe badge `❓` e aviso fail-closed para `status: 'unknown'`; `cmdReview` (`:647-752`) chama `loadDotEnv(root)`, usa `resolverModelo()`, suporta `--semantic-required` e encerra com `process.exit(1)` em análise semântica inconclusiva.
+- Eliminação total de `fetch` cru, `api.anthropic.com`, `callClaude` e `'claude-sonnet-5'` em comandos CLI:
+  - `cli/src/commands/capture.ts` (`:26-99`, `:149-214`): migrado para `AnthropicProvider` + `CAPTURE_SCHEMA` + `resolverModelo()` + `loadDotEnv(root)`; exportados `buildExpansionPrompt`, `expandIntentWithProvider`, `parseExpansion`, `expandedToYaml`, `cmdCapture`.
+  - `cli/src/commands/diff.ts` (`:246-339`, `:343-432`): migrado `llmDiff` para `AnthropicProvider` + `DIFF_SEMANTIC_SCHEMA` + `resolverModelo()` + `loadDotEnv(root)`, retornando `status: 'unknown'` em erro.
+  - `cli/src/commands/migrate.ts` (`:120-169`, `:234-265`): migrado `inferIntentFromCode` para `AnthropicProvider` + `MIGRATE_INFER_SCHEMA` + `resolverModelo()` + `loadDotEnv(root)`.
+  - `cli/src/commands/suggest.ts` (`:145-190`, `:246-278`): migrado `semanticSuggest` para `AnthropicProvider` + `SUGGEST_SEMANTIC_SCHEMA` + `resolverModelo()` + `loadDotEnv(root)`.
+  - `cli/src/commands/init.ts:7, 92` e `cli/src/index.ts:30, 165`: substituído `'claude-sonnet-5'` por `MODELO_PADRAO` (`claude-opus-5-5`).
+- `.github/workflows/idd-verify.yml` (`:43-60`):
+  - Steps `verify --project`, `dictionary check --strict`, `verify --fail-on=critical`, `verify --semantic --semantic-required --fail-on=critical` e `stats` executam a partir da raiz do repositório (`node cli/dist/index.js ...`, sem `cd cli`).
+- `cli/src/__tests__/authority-failclosed.test.ts` *(criado — 15 testes)*:
+  - Cobre bijeção `.intent.yaml` ↔ TSDoc (unitário + CLI `idd verify --fail-on=critical` E2E), `review.ts` fail-closed + sem `.idd/store.db` + classe coesa `Mesa.ts`, comandos migrados (`diff`, `capture`, `migrate`, `suggest`), varredura de zero legados em `cli/src/commands/*.ts` e `cli/src/index.ts`, E2E real via JSON-RPC stdio contra `extensions/idd-core/dist/lsp/server.js --stdio` e validação estrutural de `.github/workflows/idd-verify.yml`.
+
+### 2. Comandos Executados e Saídas Reais:
+1. **Build de `extensions/idd-core` (`npm run build`):**
+   - `tsc -p ./`: exit 0; `dist\extension.js 954.8kb` (332ms); `dist\lsp\server.js 10.0mb` (678ms); `EXT_BUILD=0`.
+2. **Primeira execução de `authority-failclosed.test.ts` (antes do ajuste de timeout):**
+   - `CLI_TSC=0`, `CLI_BUILD=0` (`dist\index.js 1.9mb`, 221ms), 14/15 testes passaram; 1 timeout (`5000ms` default do `vitest run` sem `--testTimeout`) no teste CLI E2E com dois `spawnSync` (`authority-failclosed.test.ts:210`, 6849ms). Adicionado timeout explícito de `20_000ms` nos 2 testes com processo filho (`authority-failclosed.test.ts:289` e `:665`).
+3. **Gate Canônico E03.5 (2ª execução — verde):**
+   - Comando: `Set-Location "c:\IDE IDD Claude-VS Code\idd-ide\extensions\idd-core"; npm run build; Set-Location "c:\IDE IDD Claude-VS Code\idd-ide\cli"; npx tsc --noEmit; npm run build; npx vitest run src/__tests__/authority-failclosed.test.ts`
+   - Saída: `EXT_BUILD=0`, `CLI_TSC=0`, `CLI_BUILD=0` (`dist\index.js 1.9mb`, 135ms), `Test Files 1 passed (1), Tests 15 passed (15)` (6.84s), `E035_VITEST=0`.
+4. **Suíte Completa de Regressão do CLI (`npm test` em `cli/`):**
+   - Saída: **`Test Files 42 passed (42), Tests 1143 passed (1143)`**, Duration 55.01s, `NPM_TEST_EXIT=0`. Zero regressões.
+5. **Gates de Autogovernança na Raiz do Repositório (`c:\IDE IDD Claude-VS Code\idd-ide`):**
+   - `node cli/dist/index.js dictionary check --strict`: 18 termos no dicionário, 0 avisos, `DICT_EXIT=0`.
+   - `node cli/dist/index.js verify --project`: 141 arquivos analisados, 0 importações ilegais (`G-ARCH-02` intacto), `PROJECT_EXIT=0`.
+   - `node cli/dist/index.js verify --fail-on=critical`: 17 intenções verificadas (1 alinhada, 16 avisos, 0 drifts críticos), `VERIFY_EXIT=0`.
+   - `Select-String -Path "cli/src/commands/*.ts","cli/src/index.ts" -Pattern "claude-sonnet-5|api\.anthropic\.com|callClaude|\bfetch\s*\("`: `ZERO_LEGACY_HITS`.
+
+### 3. Rodada 2 — Ajustes da Auditoria Fase 2c (3 Bloqueantes + 2 Limpezas Acopladas)
+
+- **Execução:** 2026-12-03T19:03:24Z até 2026-12-03T19:10:00Z
+- **Ajustes aplicados:**
+  1. **[Bloqueante A — Anti-Bypass *Fail-Open* no LSP (`extensions/idd-core/src/lsp/tsDiagnostics.ts:192-210, 300-343, 382-406, 540-561`):**
+     - `getIntentDecoratorInfo` (`:192-210`): corrigido `if (calleeName !== 'Intent') continue;` (`:205`) rejeitando decorators anônimos (`calleeName === ''`).
+     - `resolveMethodBindings` (`:300-343`) e `analyzeTypeScriptDiagnostics` (`:382-406`): quando `@Intent(...)` aponta para contrato inexistente ou divergente do contrato `(target_class, target_method)` do método, prevalece o contrato v2 do método (mantendo 100% da fiscalização de mutações em `this.*`, sem *fail-open*) e emite diagnóstico de erro dedicado `code: 'idd.unknown-intent-decorator'` (`INV-AUTH-01`).
+  2. **[Bloqueante B — Captura de TSDoc Entre Decorator e Assinatura (`cli/src/lib/tsdocSync.ts:161-235, 339`):**
+     - `extractLeadingTsDoc(code, member, sf)` agora coleta comentários via `ts.getLeadingCommentRanges` a partir de `member.getFullStart()`, cada decorator de `ts.getDecorators(member)`, cada modificador de `ts.getModifiers(member)`, `member.name.getFullStart()` e todos os tokens de cabeçalho de `member.getChildren(sf)` anteriores a `(`, `=`, `{` ou `;` (cobrindo `get`, `set`, `constructor`, `*`), além de `ts.getTrailingCommentRanges` nos decorators/modificadores, com deduplicação por `pos:end` e ordenação por `pos`.
+  3. **[Bloqueante C — Output *Fail-Closed* em `.github/workflows/idd-review.yml:40-43, 94-97, 110-128`):**
+     - Atualizada descrição do output `review-outcome` (`:42`) para incluir `'unknown'`.
+     - `SEMANTIC_FLAG="--semantic --semantic-required"` quando `inputs.semantic == 'true'` (`:94-97`).
+     - Extração de `outcome` (`:110-126`): mapeia `❌ Bloqueado` → `drift`, `❓ Inconclusivo` → `unknown`, `⚠ Avisos` → `warn`, `[ "$EXIT_CODE" -eq 0 ] && grep -q "✅ Aprovado"` → `ok`, e fallback `else` → `outcome=unknown` (eliminado `else → ok`).
+  4. **[Limpeza Acoplada 1 — `cli/src/commands/verify.ts:1368-1378`]:**
+     - `findRecursive` ignora `project.intent.yaml` e diretórios `node_modules`, `dist`, `out`, `.vscode-test` (`IGNORED_VERIFY_DIRS`), alinhado a `review.ts` e `server.ts`.
+  5. **[Limpeza Acoplada 2 — `cli/src/commands/diff.ts:435-503` e `cli/src/commands/init.ts:236`]:**
+     - `cmdDiff`: quando `semantic && llmResult?.status === 'unknown'`, marca `overallStatus = 'unknown'`, `score = null` (`— (inconclusivo)`) e exibe status `inconclusivo (fail-closed)`.
+     - `init.ts:236`: template gerado de `idd-verify.yml` inclui `--semantic-required` na etapa semântica.
+  6. **[Novos testes em `cli/src/__tests__/authority-failclosed.test.ts` (+2 testes, total 17/17)]:**
+     - Captura de TSDoc adulterado entre `@Intent(...)` e a assinatura (`calcularCotas()` e `public calcularCotas()`);
+     - Teste E2E real no servidor LSP compilado (`dist/lsp/server.js --stdio`) com `MesaBypass.ts` (`@Intent('contrato-inexistente')` em `fechar()` e `@Intent('Mesa.fechar')` divergente em `calcularCotas()`), comprovando `idd.unknown-intent-decorator` + manutenção integral de `idd.readonly-mutation` e `idd.unauthorized-state-mutation`;
+     - Validação estrutural de `.github/workflows/idd-review.yml` (YAML válido, `--semantic-required`, `❓ Inconclusivo` → `outcome=unknown`, `[ "$EXIT_CODE" -eq 0 ] && ✅ Aprovado` e `else → outcome=unknown`).
+- **Comandos executados (sequenciais, sem concorrência de I/O) e saídas reais:**
+  1. `cd "c:\IDE IDD Claude-VS Code\idd-ide\extensions\idd-core"; npm run build; cd "..\cli"; npx tsc --noEmit; npm run build; npx vitest run src/__tests__/authority-failclosed.test.ts src/__tests__/ci.test.ts src/__tests__/review.test.ts`:
+     - `EXT_BUILD=0` (`tsc -p ./`, `dist\extension.js 954.8kb`, `dist\lsp\server.js 10.0mb`).
+     - `CLI_TSC=0`, `CLI_BUILD=0` (`dist\index.js 1.9mb`, 207ms).
+     - `FOCUSED_VITEST=0`: **`Test Files 3 passed (3), Tests 85 passed (85)`** (8.42s — 17/17 `authority-failclosed.test.ts`, 29/29 `ci.test.ts`, 39/39 `review.test.ts`).
+  2. `cd "c:\IDE IDD Claude-VS Code\idd-ide\cli"; npm test`:
+     - **`Test Files 42 passed (42), Tests 1145 passed (1145)`**, Duration 58.69s, `NPM_TEST_EXIT=0`. Zero regressões.
+  3. `cd "c:\IDE IDD Claude-VS Code\idd-ide"; node cli/dist/index.js dictionary check --strict; node cli/dist/index.js verify --project; node cli/dist/index.js verify --fail-on=critical`:
+     - `dictionary check --strict`: 18 termos, 0 avisos, `DICT_EXIT=0`.
+     - `verify --project`: 141 arquivos analisados, 0 importações ilegais, `PROJECT_EXIT=0`.
+     - `verify --fail-on=critical`: 15 intenções verificadas (os 2 `project.intent.yaml` filtrados; 1 alinhada, 14 avisos, 0 drifts críticos), `VERIFY_EXIT=0`.
+
+### 4. Auditoria Independente (Fase 2c — `idd-revisor`):
+- **Rodada 1 (`2026-12-03T19:02:00Z`):** `[ ] Ajustes Necessários` — 3 defeitos bloqueantes identificados (A: bypass *fail-open* no LSP via `@Intent` inexistente/anônimo; B: bypass na bijeção `.intent.yaml`↔TSDoc quando bloco fica entre decorator e assinatura; C: output *fail-open* `outcome=ok` e ausência de `--semantic-required` em `.github/workflows/idd-review.yml`) + 2 limpezas acopladas (`verify.ts` ignorar `project.intent.yaml`; `diff.ts` inconclusivo e `init.ts` `--semantic-required`).
+- **Rodada 2 (`2026-12-03T19:16:00Z`):** **`[x] APROVADA (Selo: ✅ implementado e verificado)`** em `docs/fable/02-plano.md:37, 226-249`, com re-validação independente do coordenador (`extensions/idd-core` build exit 0, `cli` `tsc --noEmit` + build exit 0, `authority-failclosed + ci + review` 85/85 sendo 17/17 E03.5, `npm test` 42 arquivos / 1.145 testes, `dictionary check --strict` 0 avisos, `verify --project` 141 arquivos / 0 violações, `verify --fail-on=critical` 15 intenções / 0 drifts, `fase0 gate1` e `gate2` verdes) e 7 limitações residuais documentadas explicitamente.

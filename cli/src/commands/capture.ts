@@ -3,7 +3,8 @@ import * as fs   from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import { findProjectRoot } from '../lib/store.ts';
-import { getApiKey, checkRateLimit, recordCall, validateIntent } from '../lib/security.ts';
+import { loadDotEnv, getApiKey, checkRateLimit, recordCall, validateIntent } from '../lib/security.ts';
+import { AnthropicProvider, resolverModelo, type LlmProvider } from '../lib/llm/index.ts';
 import { autoDetectLanguage } from '../lib/lang.ts';
 import { checkIntentAgainstDictionary, printTermWarnings } from './dictionary.ts';
 import {
@@ -13,7 +14,7 @@ import {
 
 // ── Tipos ────────────────────────────────────────────────────────
 
-interface ExpandedIntent {
+export interface ExpandedIntent {
   intent:      string;
   module:      string;
   constraints: string[];
@@ -22,9 +23,22 @@ interface ExpandedIntent {
   language?:   string;
 }
 
+export const CAPTURE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    intent:      { type: 'string' },
+    module:      { type: 'string' },
+    constraints: { type: 'array', items: { type: 'string' } },
+    acceptance:  { type: 'array', items: { type: 'string' } },
+    depends_on:  { type: 'array', items: { type: 'string' } },
+  },
+  required: ['intent', 'module', 'constraints', 'acceptance'],
+  additionalProperties: false,
+};
+
 // ── LLM Expansion ──────────────────────────────────────────────────
 
-function buildExpansionPrompt(description: string, moduleHint?: string, language?: string): { system: string; user: string } {
+export function buildExpansionPrompt(description: string, moduleHint?: string, language?: string): { system: string; user: string } {
   const system = [
     'Você expande uma descrição solta em linguagem natural para uma intenção',
     'estruturada no formato Intent Driven Development (IDD).',
@@ -54,27 +68,34 @@ function buildExpansionPrompt(description: string, moduleHint?: string, language
   return { system, user };
 }
 
-async function callClaude(system: string, user: string, apiKey: string, model: string): Promise<string> {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type':      'application/json',
-      'x-api-key':         apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 1024,
-      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: user }],
-    }),
+export async function expandIntentWithProvider(
+  description: string,
+  opts?: { moduleHint?: string; language?: string; apiKey?: string; provider?: LlmProvider },
+): Promise<ExpandedIntent> {
+  const provider = opts?.provider ?? new AnthropicProvider(opts?.apiKey ? { apiKey: opts.apiKey } : undefined);
+  const { system, user } = buildExpansionPrompt(description, opts?.moduleHint, opts?.language);
+  const raw = await provider.completeJson({
+    system,
+    user,
+    schemaName: 'idd-capture-expand',
+    schema: CAPTURE_SCHEMA,
+    effort: 'medium',
+    maxTokens: 1024,
   });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Claude API ${res.status}: ${body}`);
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Resposta inválida do provedor LLM ao expandir intenção.');
   }
-  const data = await res.json() as { content: Array<{ type: string; text: string }> };
-  return data.content.find(b => b.type === 'text')?.text ?? '';
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.intent !== 'string' || typeof obj.module !== 'string') {
+    throw new Error('Campos obrigatórios "intent" e "module" ausentes na resposta do provedor LLM.');
+  }
+  return {
+    intent:      obj.intent,
+    module:      obj.module,
+    constraints: Array.isArray(obj.constraints) ? obj.constraints.map(String) : [],
+    acceptance:  Array.isArray(obj.acceptance) ? obj.acceptance.map(String) : [],
+    depends_on:  Array.isArray(obj.depends_on) ? obj.depends_on.map(String) : undefined,
+  };
 }
 
 export function parseExpansion(raw: string): ExpandedIntent {
@@ -139,8 +160,10 @@ export async function cmdCapture(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const apiKey = getApiKey();
-  const model  = process.env.IDD_MODEL ?? 'claude-sonnet-5';
+  const root = findProjectRoot() ?? process.cwd();
+  loadDotEnv(root);
+  const apiKey = getApiKey(root) || process.env.ANTHROPIC_AUTH_TOKEN || '';
+  const model  = resolverModelo();
 
   if (!apiKey) {
     error('ANTHROPIC_API_KEY não definida.');
@@ -148,7 +171,6 @@ export async function cmdCapture(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const root = findProjectRoot() ?? process.cwd();
   const detectedLang = autoDetectLanguage(path.join(root, 'src')) ?? undefined;
 
   // Rate limit check (mesma política de generate)
@@ -159,13 +181,15 @@ export async function cmdCapture(args: string[]): Promise<void> {
   }
 
   // ── Expansão via LLM ─────────────────────────────────────────
-  const spin = spinner('Expandindo descrição via LLM...');
+  const spin = spinner(`Expandindo descrição via LLM (${model})...`);
   let expanded: ExpandedIntent;
   try {
-    const { system, user } = buildExpansionPrompt(description, moduleArg, detectedLang);
-    const raw = await callClaude(system, user, apiKey, model);
+    expanded = await expandIntentWithProvider(description, {
+      moduleHint: moduleArg,
+      language: detectedLang,
+      apiKey: process.env.ANTHROPIC_API_KEY ? apiKey : undefined,
+    });
     recordCall();
-    expanded = parseExpansion(raw);
     if (moduleArg) expanded.module = moduleArg; // usuário tem prioridade
     spin.stop(true);
   } catch (err: any) {

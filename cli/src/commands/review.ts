@@ -1,14 +1,20 @@
-// src/commands/review.ts — Issue #14: IDD Review
+// src/commands/review.ts — Issue #14 / E03.5: IDD Review (Fail-Closed + Resolução Direta de Contratos)
 //
 // Analisa um diff de PR e verifica se as mudanças respeitam as intenções declaradas.
-// Pode ser usado localmente (idd review) ou via GitHub Actions (modo --ci).
+// Pode ser usado localmente (idd review) ou via GitHub Actions (modo --ci), inclusive sem .idd/store.db.
 import * as fs    from 'node:fs';
 import * as path  from 'node:path';
 import { execSync } from 'node:child_process';
+import yaml from 'js-yaml';
+import { parseContract, type IntentContract } from '@idd/core';
 import { Store, findProjectRoot } from '../lib/store.ts';
 import { runStaticChecks, autoDetectLanguage } from '../lib/lang.ts';
-import { getApiKey, checkRateLimit, recordCall } from '../lib/security.ts';
-import { computeLcsDiff, diffStats } from './diff.ts';
+import { loadDotEnv, getApiKey, checkRateLimit, recordCall } from '../lib/security.ts';
+import { AnthropicProvider, resolverModelo, type LlmProvider } from '../lib/llm/index.ts';
+import { analyzeStatic, resolveTestFiles, checkAcceptanceTests } from './verify.ts';
+import { verificarCercaMutacao } from '../lib/mutationFence.ts';
+import { verificarSincroniaTsdoc } from '../lib/tsdocSync.ts';
+import { formatConstraint } from './generate.ts';
 import {
   header, footer, success, error, info, warn, row, table, spinner,
   BOLD, RESET, GRAY, CYAN, GREEN, RED, YELLOW,
@@ -27,7 +33,7 @@ export interface FileChange {
 export interface ModuleReview {
   module:        string;
   sub:           string;
-  status:        'ok' | 'warn' | 'drift' | 'no-intent';
+  status:        'ok' | 'warn' | 'drift' | 'unknown' | 'no-intent';
   score:         number;
   violations:    string[];
   missingTests:  string[];
@@ -44,6 +50,129 @@ export interface ReviewResult {
   summary:     string;
   blockers:    number;
   warnings:    number;
+}
+
+export interface ReviewSemanticResult {
+  score:      number;
+  violations: string[];
+  status:     'ok' | 'warn' | 'drift' | 'unknown';
+  error?:     string;
+}
+
+export const REVIEW_SEMANTIC_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    score:      { type: 'number', minimum: 0, maximum: 100 },
+    violations: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['score', 'violations'],
+  additionalProperties: false,
+};
+
+interface DiskContract {
+  yamlPath: string;
+  relPath:  string;
+  contract: IntentContract;
+}
+
+const IGNORED_DIRS = new Set(['node_modules', '.git', '.idd', 'dist', 'out', '.vscode-test']);
+const TS_JS_EXTS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+
+function extractLeafClassName(targetClass?: string): string | undefined {
+  if (!targetClass || !targetClass.trim()) return undefined;
+  const parts = targetClass.trim().split('.');
+  return parts[parts.length - 1] || undefined;
+}
+
+function extractBaseNameNoExt(filePath: string): string {
+  const base = path.basename(filePath.replace(/\\/g, '/'));
+  return base
+    .replace(/\.intent\.yaml$/, '')
+    .replace(/\.(test|spec)\.[a-z]+$/, '')
+    .replace(/_test\.go$/, '')
+    .replace(/\.[a-z]+$/, '');
+}
+
+function isTestFilePath(filePath: string): boolean {
+  const norm = filePath.replace(/\\/g, '/');
+  return norm.includes('.test.') || norm.includes('.spec.') || norm.includes('_test.');
+}
+
+function loadDiskContracts(root: string): DiskContract[] {
+  if (!root || !fs.existsSync(root)) return [];
+  const contracts: DiskContract[] = [];
+
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.endsWith('.intent.yaml') && entry.name !== 'project.intent.yaml') {
+        try {
+          const raw = yaml.load(fs.readFileSync(full, 'utf8'));
+          const parsed = parseContract(raw);
+          if (parsed.ok) {
+            contracts.push({
+              yamlPath: full,
+              relPath: path.relative(root, full).replace(/\\/g, '/'),
+              contract: parsed.contract,
+            });
+          }
+        } catch { /* contratos inválidos são reportados pelo verify/LSP */ }
+      }
+    }
+  };
+
+  walk(root);
+  return contracts;
+}
+
+function findDiskContractsForChange(
+  change: FileChange,
+  diskContracts: readonly DiskContract[],
+  root: string,
+): DiskContract[] {
+  if (diskContracts.length === 0) return [];
+  const normPath = change.path.replace(/\\/g, '/');
+
+  // 1. O próprio arquivo alterado é um .intent.yaml
+  if (normPath.endsWith('.intent.yaml')) {
+    const absTarget = path.resolve(root, change.path);
+    return diskContracts.filter(dc => path.resolve(dc.yamlPath) === absTarget);
+  }
+
+  // 2. Resolução coesa por target_class (ex.: fase0/racha-conta/src/Mesa.ts ou src/Mesa.ts → todos contratos target_class: Mesa)
+  const baseName = extractBaseNameNoExt(normPath);
+  if (baseName) {
+    const byClass = diskContracts.filter(dc => {
+      const leaf = extractLeafClassName(dc.contract.targetClass);
+      return leaf !== undefined && leaf === baseName;
+    });
+    if (byClass.length > 0) {
+      const fase0Match = normPath.match(/^fase0\/([^/]+)\//);
+      if (fase0Match) {
+        const caso = fase0Match[1];
+        const scoped = byClass.filter(dc =>
+          dc.relPath.startsWith(`fase0/${caso}/`) || dc.contract.boundedContext === caso,
+        );
+        if (scoped.length > 0) return scoped;
+      }
+      return byClass;
+    }
+  }
+
+  // 3. Resolução direta por module/sub (v1 ou v2 com arquivo por submódulo)
+  const m = fileToModule(normPath);
+  if (m) {
+    const key = `${m.module}/${m.sub}`;
+    const byModule = diskContracts.filter(dc => dc.contract.module === key);
+    if (byModule.length > 0) return byModule;
+  }
+
+  return [];
 }
 
 // ── Git diff parser ───────────────────────────────────────────────
@@ -122,46 +251,96 @@ export function suggestReviewers(store: Store, mod: string, sub: string): string
     .map(([name]) => name);
 }
 
-// ── Análise semântica via LLM ─────────────────────────────────────
+// ── Análise semântica via LlmProvider (Fail-Closed) ───────────────
 
-async function semanticCheck(
-  intent: { statement: string; constraints: string[] },
-  code: string, apiKey: string, model: string
-): Promise<{ score: number; violations: string[] }> {
-  const body = JSON.stringify({
-    model,
-    max_tokens: 512,
-    system: [{
-      type: 'text',
-      text: [
+export async function reviewSemantic(
+  intent: { statement: string; constraints: string[]; targetClass?: string; targetMethod?: string },
+  code: string,
+  opts?: { apiKey?: string; model?: string; provider?: LlmProvider },
+): Promise<ReviewSemanticResult> {
+  let provider = opts?.provider;
+  if (!provider) {
+    const resolvedKey = opts?.apiKey || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || '';
+    if (!resolvedKey) {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: ANTHROPIC_API_KEY não configurada.'],
+        status: 'unknown',
+      };
+    }
+    provider = new AnthropicProvider(opts?.apiKey ? { apiKey: opts.apiKey } : undefined);
+  }
+
+  const userLines = [
+    `INTENÇÃO: ${intent.statement}`,
+    ...(intent.targetClass ? [`CLASSE ALVO: ${intent.targetClass}`] : []),
+    ...(intent.targetMethod ? [`MÉTODO ALVO: ${intent.targetMethod}`] : []),
+    '',
+    'CONSTRAINTS:',
+    ...intent.constraints.map((c, i) => `${i + 1}. ${c}`),
+    '',
+    `CÓDIGO MODIFICADO (até 16000 chars — arquivos maiores são truncados):\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``,
+  ];
+
+  try {
+    const raw = await provider.completeJson({
+      system: [
         'Você é um revisor de código especializado em Intent Driven Development.',
         'Analise se o código respeita a intenção e todas as constraints declaradas.',
         'Retorne APENAS JSON: {"score":0-100,"violations":["string"]}',
         'score 100 = totalmente alinhado, 0 = completamente desalinhado.',
       ].join('\n'),
-      cache_control: { type: 'ephemeral' },
-    }],
-    messages: [{
-      role: 'user',
-      content: `INTENÇÃO: ${intent.statement}\n\nCONSTRAINTS:\n${intent.constraints.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\nCÓDIGO MODIFICADO:\n\`\`\`\n${code.slice(0, 3000)}\n\`\`\``,
-    }],
-  });
+      user: userLines.join('\n'),
+      schemaName: 'idd-review-semantic',
+      schema: REVIEW_SEMANTIC_SCHEMA,
+      effort: 'medium',
+      maxTokens: 1024,
+    });
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-    body,
-  });
-  if (!res.ok) return { score: 100, violations: [] };
-  const data = await res.json() as { content: Array<{ type: string; text: string }> };
-  const raw = data.content.find(b => b.type === 'text')?.text ?? '{}';
-  try {
-    const parsed = JSON.parse(raw.replace(/^```json\s*/m, '').replace(/```$/m, '').trim());
-    return { score: parsed.score ?? 100, violations: parsed.violations ?? [] };
-  } catch { return { score: 100, violations: [] }; }
+    if (!raw || typeof raw !== 'object') {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: resposta inválida do provedor LLM.'],
+        status: 'unknown',
+      };
+    }
+
+    const parsed = raw as Record<string, unknown>;
+    if (typeof parsed.score !== 'number' || Number.isNaN(parsed.score)) {
+      return {
+        score: 0,
+        violations: ['Análise semântica indisponível: score numérico ausente na resposta do provedor LLM.'],
+        status: 'unknown',
+      };
+    }
+
+    const score = Math.max(0, Math.min(100, parsed.score));
+    const violations = Array.isArray(parsed.violations)
+      ? parsed.violations.map(v => String(v))
+      : [];
+    const status: 'ok' | 'warn' | 'drift' =
+      score < 50 ? 'drift' : (score < 80 || violations.length > 0) ? 'warn' : 'ok';
+
+    return { score, violations, status };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'erro desconhecido';
+    return {
+      score: 0,
+      violations: [`Análise semântica indisponível: ${msg}`],
+      status: 'unknown',
+      error: msg,
+    };
+  }
 }
 
 // ── Core: analisa módulos afetados ────────────────────────────────
+
+interface ReviewGroup {
+  mod:           string;
+  sub:           string;
+  files:         FileChange[];
+  diskContract?: DiskContract;
+}
 
 export async function analyzeModules(
   changes: FileChange[],
@@ -170,26 +349,49 @@ export async function analyzeModules(
   semantic: boolean,
   apiKey: string,
   model: string,
+  opts?: { provider?: LlmProvider },
 ): Promise<ModuleReview[]> {
-  // Group files by module
-  const moduleMap = new Map<string, FileChange[]>();
+  const diskContracts = loadDiskContracts(root);
+  const groups = new Map<string, ReviewGroup>();
+
+  const addFileToGroup = (mod: string, sub: string, change: FileChange, diskContract?: DiskContract) => {
+    const key = `${mod}/${sub}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { mod, sub, files: [], diskContract };
+      groups.set(key, group);
+    } else if (diskContract && !group.diskContract) {
+      group.diskContract = diskContract;
+    }
+    if (!group.files.includes(change)) {
+      group.files.push(change);
+    }
+  };
+
   for (const change of changes) {
+    const matchedDisk = findDiskContractsForChange(change, diskContracts, root);
+    if (matchedDisk.length > 0) {
+      for (const dc of matchedDisk) {
+        const [mod, sub] = dc.contract.module.split('/');
+        if (mod && sub) addFileToGroup(mod, sub, change, dc);
+      }
+      continue;
+    }
+
     const m = fileToModule(change.path);
     if (!m) continue;
-    const key = `${m.module}/${m.sub}`;
-    const list = moduleMap.get(key) ?? [];
-    list.push(change);
-    moduleMap.set(key, list);
+    addFileToGroup(m.module, m.sub, change);
   }
 
   const results: ModuleReview[] = [];
 
-  for (const [key, files] of moduleMap) {
-    const [mod, sub] = key.split('/');
-    const intent      = store.getIntent(mod, sub);
+  for (const [, group] of groups) {
+    const { mod, sub, files } = group;
+    const storedIntent = store.getIntent(mod, sub);
+    const diskContract = group.diskContract
+      ?? diskContracts.find(dc => dc.contract.module === `${mod}/${sub}`);
 
-    if (!intent) {
-      // File changed but no intent declared
+    if (!storedIntent && !diskContract) {
       results.push({
         module: mod, sub, status: 'no-intent',
         score: -1, violations: [], missingTests: [],
@@ -199,60 +401,175 @@ export async function analyzeModules(
       continue;
     }
 
-    const constraints = store.getConstraints(intent.id).map((c: any) => c.text);
+    const contract = diskContract?.contract;
+    const statement = contract?.intent ?? storedIntent!.statement;
+    const constraints = contract
+      ? contract.constraints.map(c => formatConstraint(c))
+      : store.getConstraints(storedIntent!.id).map((c: any) => c.text);
+
     const allViolations: string[] = [];
     let minScore = 100;
+    let hasCritical = false;
 
-    // Static analysis on changed files
+    const codeFiles = files.filter(f => !isTestFilePath(f.path) && !f.path.endsWith('.intent.yaml'));
+    const testFilesInDiff = files.filter(f => isTestFilePath(f.path));
+
+    // Análise estática + cerca de mutação + bijeção TSDoc
     for (const f of files) {
-      if (!f.content || f.status === 'deleted') continue;
-      const lang    = autoDetectLanguage(path.dirname(path.join(root, f.path))) ?? 'typescript';
-      const checks  = runStaticChecks(f.content, lang as any);
-      allViolations.push(...checks.map(c => `${f.path}: ${c.message}`));
-      if (checks.some(c => c.severity === 'critical')) minScore = Math.min(minScore, 30);
-      else if (checks.length > 0)                       minScore = Math.min(minScore, 70);
-    }
+      if (f.status === 'deleted' || f.path.endsWith('.intent.yaml')) continue;
+      const absPath = path.resolve(root, f.path);
+      const content = f.content ?? (fs.existsSync(absPath) ? fs.readFileSync(absPath, 'utf8') : undefined);
+      if (!content) continue;
 
-    // Missing tests check: look for .test. or _test. files
-    const codeFiles = files.filter(f => !f.path.includes('.test.') && !f.path.includes('_test.') && !f.path.includes('.intent.yaml'));
-    const testFiles = files.filter(f => f.path.includes('.test.') || f.path.includes('_test.'));
-    const missingTests: string[] = [];
-    if (codeFiles.length > 0 && testFiles.length === 0) {
-      const versions = store.getVersions(intent.id);
-      const snap = versions[0]?.yaml_snapshot;
-      if (snap) {
-        try {
-          const yaml = JSON.parse(snap) as { acceptance?: string[] };
-          (yaml.acceptance ?? []).forEach(a => {
-            missingTests.push(a);
+      if (contract) {
+        if (isTestFilePath(f.path)) continue;
+        const ext = path.extname(f.path).toLowerCase();
+        const isTsJs = TS_JS_EXTS.has(ext)
+          || contract.language === 'typescript'
+          || contract.language === 'javascript';
+
+        const staticRes = analyzeStatic(content, contract, absPath);
+        for (const v of staticRes.violations) {
+          allViolations.push(`${f.path}: ${v}`);
+        }
+        if (staticRes.critical) {
+          hasCritical = true;
+          minScore = Math.min(minScore, 30);
+        } else if (staticRes.violations.length > 0) {
+          minScore = Math.min(minScore, 70);
+        }
+
+        if (isTsJs) {
+          const leafClass = extractLeafClassName(contract.targetClass);
+          const { allowedFields, readOnlyFields } = contract.behavioralContract.stateMutation;
+          const fenceViol = verificarCercaMutacao(content, absPath, {
+            targetClass: leafClass,
+            targetMethod: contract.targetMethod,
+            allowedFields,
+            readOnlyFields,
           });
-        } catch { /* skip */ }
+          for (const v of fenceViol) {
+            allViolations.push(v.mensagem);
+            hasCritical = true;
+            minScore = Math.min(minScore, 30);
+          }
+
+          if (contract.targetClass && contract.targetMethod) {
+            const tsdocViol = verificarSincroniaTsdoc(content, absPath, contract);
+            for (const v of tsdocViol) {
+              allViolations.push(v.mensagem);
+              hasCritical = true;
+              minScore = Math.min(minScore, 30);
+            }
+          }
+        }
+      } else {
+        const lang = autoDetectLanguage(path.dirname(absPath)) ?? 'typescript';
+        const checks = runStaticChecks(content, lang as any);
+        allViolations.push(...checks.map(c => `${f.path}: ${c.message}`));
+        if (checks.some(c => c.severity === 'critical')) {
+          hasCritical = true;
+          minScore = Math.min(minScore, 30);
+        } else if (checks.length > 0) {
+          minScore = Math.min(minScore, 70);
+        }
       }
     }
 
-    // Semantic check
-    if (semantic && apiKey && codeFiles.length > 0) {
-      const rl = checkRateLimit();
-      if (rl.allowed) {
-        const combined = codeFiles
-          .filter(f => f.content)
-          .map(f => f.content!)
-          .join('\n\n');
-        const { score: semScore, violations: semV } = await semanticCheck(
-          { statement: intent.statement, constraints }, combined, apiKey, model
+    // Checagem de testes ausentes
+    const missingTests: string[] = [];
+    if (codeFiles.length > 0 && testFilesInDiff.length === 0) {
+      if (diskContract && contract) {
+        const testSfx = contract.language === 'python' ? '_test.py' : '.test.ts';
+        const existingTests = resolveTestFiles(diskContract.yamlPath, sub, testSfx, root, contract.targetClass);
+        missingTests.push(...checkAcceptanceTests(existingTests, contract.acceptance, contract.version));
+      } else if (storedIntent) {
+        const versions = store.getVersions(storedIntent.id);
+        const snap = versions[0]?.yaml_snapshot;
+        if (snap) {
+          try {
+            const parsedSnap = JSON.parse(snap) as { acceptance?: string[] };
+            (parsedSnap.acceptance ?? []).forEach(a => {
+              missingTests.push(a);
+            });
+          } catch { /* skip */ }
+        }
+      }
+    }
+
+    // Análise semântica (estritamente fail-closed)
+    let semanticUnknown = false;
+    if (semantic && codeFiles.length > 0) {
+      const combined = codeFiles
+        .map(f => {
+          if (f.content !== undefined) return f.content;
+          const abs = path.resolve(root, f.path);
+          return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+        })
+        .filter(Boolean)
+        .join('\n\n');
+
+      if (!opts?.provider) {
+        const rl = checkRateLimit();
+        if (!rl.allowed) {
+          semanticUnknown = true;
+          minScore = 0;
+          allViolations.push(`[LLM] Análise semântica indisponível: rate limit atingido (${rl.callsUsed}/${rl.callsLimit}).`);
+        } else {
+          const semRes = await reviewSemantic(
+            {
+              statement,
+              constraints,
+              targetClass: contract?.targetClass,
+              targetMethod: contract?.targetMethod,
+            },
+            combined,
+            { apiKey, model },
+          );
+          if (apiKey || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) {
+            recordCall();
+          }
+          if (semRes.status === 'unknown') {
+            semanticUnknown = true;
+            minScore = 0;
+            allViolations.push(...semRes.violations.map(v => `[LLM] ${v}`));
+          } else {
+            allViolations.push(...semRes.violations.map(v => `[LLM] ${v}`));
+            minScore = Math.min(minScore, semRes.score);
+            if (semRes.status === 'drift' || semRes.score < 50) hasCritical = true;
+          }
+        }
+      } else {
+        const semRes = await reviewSemantic(
+          {
+            statement,
+            constraints,
+            targetClass: contract?.targetClass,
+            targetMethod: contract?.targetMethod,
+          },
+          combined,
+          { provider: opts.provider, model },
         );
-        recordCall();
-        allViolations.push(...semV.map(v => `[LLM] ${v}`));
-        minScore = Math.min(minScore, semScore);
+        if (semRes.status === 'unknown') {
+          semanticUnknown = true;
+          minScore = 0;
+          allViolations.push(...semRes.violations.map(v => `[LLM] ${v}`));
+        } else {
+          allViolations.push(...semRes.violations.map(v => `[LLM] ${v}`));
+          minScore = Math.min(minScore, semRes.score);
+          if (semRes.status === 'drift' || semRes.score < 50) hasCritical = true;
+        }
       }
     }
 
     const status: ModuleReview['status'] =
-      allViolations.some(v => v.includes('critical') || v.includes('DRIFT'))
-        ? 'drift'
-        : allViolations.length > 0 || missingTests.length > 0
-        ? 'warn'
-        : 'ok';
+      semanticUnknown
+        ? 'unknown'
+        : hasCritical || allViolations.some(v => v.includes('critical') || v.includes('DRIFT') || v.startsWith('[INV-'))
+          ? 'drift'
+          : allViolations.length > 0 || missingTests.length > 0
+            ? 'warn'
+            : 'ok';
 
     results.push({
       module: mod, sub, status,
@@ -271,10 +588,11 @@ export async function analyzeModules(
 
 export function formatPrComment(result: ReviewResult): string {
   const badge = (s: string) =>
-    s === 'ok'       ? '🟢' :
-    s === 'warn'     ? '🟡' :
-    s === 'drift'    ? '🔴' :
-    s === 'no-intent'? '⚪' : '⚪';
+    s === 'ok'        ? '🟢' :
+    s === 'warn'      ? '🟡' :
+    s === 'drift'     ? '🔴' :
+    s === 'unknown'   ? '❓' :
+    s === 'no-intent' ? '⚪' : '⚪';
 
   const lines = [
     '## ⬡ IDD Review',
@@ -301,6 +619,9 @@ export function formatPrComment(result: ReviewResult): string {
       if (m.status === 'no-intent') {
         lines.push('> ⚠ Arquivo modificado sem intenção IDD declarada. Execute `idd new ' + m.module + '/' + m.sub + '` para criar.');
       }
+      if (m.status === 'unknown') {
+        lines.push('> ❓ Análise semântica inconclusiva (fail-closed) — o provedor LLM falhou ou não está configurado.');
+      }
       m.violations.slice(0, 5).forEach(v => lines.push(`- ❌ ${v}`));
       m.missingTests.slice(0, 3).forEach(t => lines.push(`- ⚠ Teste faltando: "${t}"`));
       if (m.suggestedReviewers.length > 0) {
@@ -309,9 +630,12 @@ export function formatPrComment(result: ReviewResult): string {
     }
   }
 
+  const unknowns = result.modules.filter(m => m.status === 'unknown').length;
   lines.push('');
   lines.push(`---`);
-  lines.push(`**${result.blockers > 0 ? '❌ Bloqueado' : result.warnings > 0 ? '⚠ Avisos' : '✅ Aprovado'}** — ${result.blockers} bloqueio(s), ${result.warnings} aviso(s)`);
+  lines.push(
+    `**${result.blockers > 0 ? '❌ Bloqueado' : unknowns > 0 ? '❓ Inconclusivo (fail-closed)' : result.warnings > 0 ? '⚠ Avisos' : '✅ Aprovado'}** — ${result.blockers} bloqueio(s), ${result.warnings} aviso(s)${unknowns > 0 ? `, ${unknowns} inconclusivo(s)` : ''}`
+  );
   lines.push('');
   lines.push('<sub>Gerado por [IDD Review](https://github.com/EliezerRosa/idd-ide) — `idd review`</sub>');
 
@@ -321,20 +645,22 @@ export function formatPrComment(result: ReviewResult): string {
 // ── Comando principal ────────────────────────────────────────────
 
 export async function cmdReview(args: string[]): Promise<void> {
-  const base      = args.find(a => a.startsWith('--base='))?.split('=')[1]   ?? 'HEAD~1';
-  const head      = args.find(a => a.startsWith('--head='))?.split('=')[1]   ?? 'HEAD';
-  const prId      = args.find(a => a.startsWith('--pr='))?.split('=')[1]     ?? 'local';
-  const outFile   = args.find(a => a.startsWith('--out='))?.split('=')[1];
-  const failOn    = args.find(a => a.startsWith('--fail-on='))?.split('=')[1] ?? 'drift';
-  const semantic  = args.includes('--semantic');
-  const ciMode    = args.includes('--ci');
+  const base             = args.find(a => a.startsWith('--base='))?.split('=')[1]   ?? 'HEAD~1';
+  const head             = args.find(a => a.startsWith('--head='))?.split('=')[1]   ?? 'HEAD';
+  const prId             = args.find(a => a.startsWith('--pr='))?.split('=')[1]     ?? 'local';
+  const outFile          = args.find(a => a.startsWith('--out='))?.split('=')[1];
+  const failOn           = args.find(a => a.startsWith('--fail-on='))?.split('=')[1] ?? 'drift';
+  const semantic         = args.includes('--semantic');
+  const semanticRequired = args.includes('--semantic-required');
+  const ciMode           = args.includes('--ci');
 
   if (!ciMode) header('review');
 
   const root   = findProjectRoot() ?? process.cwd();
+  loadDotEnv(root);
   const store  = new Store(root);
-  const apiKey = getApiKey();
-  const model  = process.env.IDD_MODEL ?? 'claude-sonnet-5';
+  const apiKey = getApiKey(root);
+  const model  = resolverModelo();
   store.open();
 
   // Parse changes
@@ -351,6 +677,7 @@ export async function cmdReview(args: string[]): Promise<void> {
   const modules = await analyzeModules(changes, store, root, semantic, apiKey, model);
 
   const blockers = modules.filter(m => m.status === 'drift').length;
+  const unknowns = modules.filter(m => m.status === 'unknown').length;
   const warnings = modules.filter(m => m.status === 'warn' || m.status === 'no-intent').length;
 
   const result: ReviewResult = {
@@ -359,6 +686,8 @@ export async function cmdReview(args: string[]): Promise<void> {
     modules, blockers, warnings,
     summary: blockers > 0
       ? `❌ ${blockers} módulo(s) com drift crítico`
+      : unknowns > 0
+      ? `❓ ${unknowns} módulo(s) com análise semântica inconclusiva`
       : warnings > 0
       ? `⚠ ${warnings} módulo(s) com avisos`
       : `✅ Todos os módulos alinhados`,
@@ -384,9 +713,10 @@ export async function cmdReview(args: string[]): Promise<void> {
     table(
       ['status', 'módulo', 'score', 'violações', 'testes faltando'],
       modules.map(m => [
-        m.status === 'ok'        ? `${GREEN}ok${RESET}`        :
-        m.status === 'drift'     ? `${RED}drift${RESET}`       :
-        m.status === 'warn'      ? `${YELLOW}warn${RESET}`     : `${GRAY}sem intent${RESET}`,
+        m.status === 'ok'        ? `${GREEN}ok${RESET}`            :
+        m.status === 'drift'     ? `${RED}drift${RESET}`           :
+        m.status === 'unknown'   ? `${YELLOW}inconclusivo${RESET}` :
+        m.status === 'warn'      ? `${YELLOW}warn${RESET}`         : `${GRAY}sem intent${RESET}`,
         `${m.module}/${m.sub}`,
         m.score >= 0 ? `${m.score}%` : '—',
         `${m.violations.length}`,
@@ -394,7 +724,7 @@ export async function cmdReview(args: string[]): Promise<void> {
       ])
     );
 
-    if (blockers > 0 || warnings > 0) {
+    if (blockers > 0 || warnings > 0 || unknowns > 0) {
       console.log('');
       for (const m of modules.filter(m => m.status !== 'ok')) {
         console.log(`  ${BOLD}${m.module}/${m.sub}${RESET}`);
@@ -415,7 +745,9 @@ export async function cmdReview(args: string[]): Promise<void> {
 
   store.close();
 
-  // Exit code for CI
+  // Exit code for CI (fail-closed em análise semântica inconclusiva)
+  const hasUnknown = unknowns > 0;
+  if (hasUnknown && semantic && (semanticRequired || failOn === 'drift' || failOn === 'warn')) process.exit(1);
   if (failOn === 'drift' && blockers > 0) process.exit(1);
   if (failOn === 'warn'  && (blockers > 0 || warnings > 0)) process.exit(1);
 }

@@ -14,6 +14,7 @@ import {
 } from '@idd/core';
 import { checkIntentAgainstDictionary } from './dictionary.ts';
 import { verificarCercaMutacao } from '../lib/mutationFence.ts';
+import { verificarSincroniaTsdoc } from '../lib/tsdocSync.ts';
 import { AnthropicProvider, type LlmProvider } from '../lib/llm/index.ts';
 import { formatAcceptance, formatConstraint } from './generate.ts';
 
@@ -1105,6 +1106,17 @@ export async function cmdVerify(args: string[]): Promise<void> {
       }
     }
 
+    // Bijeção determinística .intent.yaml ↔ TSDoc (INV-AUTH-01)
+    if (parsed.ok && targetClass && targetMethod && (resolvedLang === 'typescript' || resolvedLang === 'javascript')) {
+      for (const v of verificarSincroniaTsdoc(code, codeFile, parsed.contract)) {
+        staticViol.push(v.mensagem);
+        staticCritical = true;
+        if (process.env.GITHUB_ACTIONS) {
+          console.error(`::error file=${codeFile},line=${v.line},col=${v.column}::${v.mensagem}`);
+        }
+      }
+    }
+
     // Dicionário Ubíquo (warn, nunca drift): linguagem fora do dicionário é ambiguidade latente
     let termViol: string[] = [];
     try {
@@ -1353,13 +1365,15 @@ function collectYamlFiles(root: string, target?: string): string[] {
   return findRecursive(process.cwd(), '.intent.yaml');
 }
 
+const IGNORED_VERIFY_DIRS = new Set(['node_modules', 'dist', 'out', '.vscode-test']);
+
 function findRecursive(dir: string, ext: string): string[] {
   const results: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+    if (entry.name.startsWith('.') || IGNORED_VERIFY_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory())           results.push(...findRecursive(full, ext));
-    else if (entry.name.endsWith(ext)) results.push(full);
+    if (entry.isDirectory()) results.push(...findRecursive(full, ext));
+    else if (entry.name.endsWith(ext) && entry.name !== 'project.intent.yaml') results.push(full);
   }
   return results;
 }
