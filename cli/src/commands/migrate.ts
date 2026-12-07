@@ -4,8 +4,8 @@ import * as fs   from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import { findProjectRoot } from '../lib/store.ts';
-import { getApiKey, checkRateLimit, recordCall } from '../lib/security.ts';
-import { validateIntent }       from '../lib/security.ts';
+import { loadDotEnv, getApiKey, checkRateLimit, recordCall, validateIntent } from '../lib/security.ts';
+import { AnthropicProvider, resolverModelo, type LlmProvider } from '../lib/llm/index.ts';
 import { expandedToYaml }       from './capture.ts';
 import {
   header, footer, success, error, info, warn, row, table, spinner,
@@ -115,50 +115,62 @@ function scanCandidates(root: string): CandidateModule[] {
   return all.sort((a, b) => b.linesOfCode - a.linesOfCode);
 }
 
-// ── LLM inference ────────────────────────────────────────────────
+// ── LLM inference via LlmProvider ────────────────────────────────
 
-async function inferIntentFromCode(
-  code: string, filePath: string, apiKey: string, model: string
+export const MIGRATE_INFER_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    intent:      { type: 'string' },
+    constraints: { type: 'array', items: { type: 'string' } },
+    acceptance:  { type: 'array', items: { type: 'string' } },
+  },
+  required: ['intent', 'constraints', 'acceptance'],
+  additionalProperties: false,
+};
+
+export async function inferIntentFromCode(
+  code: string,
+  filePath: string,
+  apiKey: string,
+  _model?: string,
+  opts?: { provider?: LlmProvider },
 ): Promise<{ intent: string; constraints: string[]; acceptance: string[] } | null> {
-  const module = filePath.split('/').slice(-2).join('/').replace(/\.[^.]+$/, '');
+  let provider = opts?.provider;
+  if (!provider) {
+    const resolvedKey = apiKey || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || '';
+    if (!resolvedKey) return null;
+    provider = new AnthropicProvider(apiKey ? { apiKey } : undefined);
+  }
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key':    apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 600,
-      system: [{
-        type: 'text',
-        text: [
-          'Você é um engenheiro de software especializado em Intent Driven Development (IDD).',
-          'Analise o código fornecido e infira a intenção original — o QUÊ ele faz, não o COMO.',
-          'Extraia constraints (regras de negócio verificáveis) e acceptance criteria (casos de teste).',
-          'Retorne APENAS JSON: {"intent":"string","constraints":["string"],"acceptance":["string"]}',
-          'intent: descrição clara em português do que o código faz (15-100 chars)',
-          'constraints: 2-5 regras de negócio verificáveis (não detalhes de implementação)',
-          'acceptance: 2-5 critérios testáveis derivados do comportamento do código',
-        ].join('\n'),
-        cache_control: { type: 'ephemeral' },
-      }],
-      messages: [{
-        role: 'user',
-        content: `Arquivo: ${filePath}\n\n\`\`\`\n${code.slice(0, 2000)}\n\`\`\``,
-      }],
-    }),
-  });
-
-  if (!res.ok) return null;
-  const data = await res.json() as { content: Array<{ type: string; text: string }> };
-  const raw  = data.content.find(b => b.type === 'text')?.text ?? '{}';
   try {
-    const parsed = JSON.parse(raw.replace(/^```json\s*/m,'').replace(/```$/m,'').trim());
-    return parsed;
-  } catch { return null; }
+    const raw = await provider.completeJson({
+      system: [
+        'Você é um engenheiro de software especializado em Intent Driven Development (IDD).',
+        'Analise o código fornecido e infira a intenção original — o QUÊ ele faz, não o COMO.',
+        'Extraia constraints (regras de negócio verificáveis) e acceptance criteria (casos de teste).',
+        'Retorne APENAS JSON: {"intent":"string","constraints":["string"],"acceptance":["string"]}',
+        'intent: descrição clara em português do que o código faz (15-100 chars)',
+        'constraints: 2-5 regras de negócio verificáveis (não detalhes de implementação)',
+        'acceptance: 2-5 critérios testáveis derivados do comportamento do código',
+      ].join('\n'),
+      user: `Arquivo: ${filePath}\n\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``,
+      schemaName: 'idd-migrate-infer',
+      schema: MIGRATE_INFER_SCHEMA,
+      effort: 'medium',
+      maxTokens: 1024,
+    });
+
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.intent !== 'string') return null;
+    return {
+      intent:      obj.intent,
+      constraints: Array.isArray(obj.constraints) ? obj.constraints.map(String) : [],
+      acceptance:  Array.isArray(obj.acceptance) ? obj.acceptance.map(String) : [],
+    };
+  } catch {
+    return null;
+  }
 }
 
 // ── idd migrate scan ──────────────────────────────────────────────
@@ -233,7 +245,8 @@ async function migrateInfer(args: string[]): Promise<void> {
     error(`Arquivo não encontrado: ${filePath}`); process.exit(1);
   }
 
-  const apiKey = getApiKey();
+  loadDotEnv(root);
+  const apiKey = getApiKey(root) || process.env.ANTHROPIC_AUTH_TOKEN || '';
   if (!apiKey) {
     error('ANTHROPIC_API_KEY não definida — necessária para inferência de intenções.');
     process.exit(1);
@@ -245,10 +258,10 @@ async function migrateInfer(args: string[]): Promise<void> {
   }
 
   const code  = fs.readFileSync(filePath, 'utf8');
-  const model = process.env.IDD_MODEL ?? 'claude-sonnet-5';
-  const spin  = spinner('Inferindo intenção via LLM...');
+  const model = resolverModelo();
+  const spin  = spinner(`Inferindo intenção via LLM (${model})...`);
 
-  const inferred = await inferIntentFromCode(code, path.relative(root, filePath), apiKey, model);
+  const inferred = await inferIntentFromCode(code, path.relative(root, filePath), process.env.ANTHROPIC_API_KEY ? apiKey : '', model);
   recordCall();
   spin.stop(!!inferred);
 

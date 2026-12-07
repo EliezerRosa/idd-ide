@@ -2,7 +2,8 @@
 import * as fs    from 'node:fs';
 import * as path  from 'node:path';
 import { Store, findProjectRoot } from '../lib/store.ts';
-import { getApiKey, checkRateLimit, recordCall } from '../lib/security.ts';
+import { loadDotEnv, getApiKey, checkRateLimit, recordCall } from '../lib/security.ts';
+import { AnthropicProvider, resolverModelo, type LlmProvider } from '../lib/llm/index.ts';
 import {
   header, footer, success, error, info, warn, row, spinner,
   BOLD, RESET, GRAY, CYAN, GREEN, RED, YELLOW, PURPLE,
@@ -139,11 +140,24 @@ export function analyzeGraph(store: Store): GraphIssue[] {
   });
 }
 
-// ── Análise semântica via LLM ────────────────────────────────────
+// ── Análise semântica via LlmProvider ────────────────────────────
 
-async function semanticSuggest(
-  store: Store, apiKey: string, model: string
+export const SUGGEST_SEMANTIC_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    suggestions: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['suggestions'],
+  additionalProperties: false,
+};
+
+export async function semanticSuggest(
+  store: Store,
+  apiKey: string,
+  _model?: string,
+  opts?: { provider?: LlmProvider },
 ): Promise<string[]> {
+  const provider = opts?.provider ?? new AnthropicProvider(apiKey ? { apiKey } : undefined);
   const intents = store.listIntents();
   const summary = intents.map(i => {
     const versions = store.getVersions(i.id);
@@ -154,40 +168,25 @@ async function semanticSuggest(
     return `${i.module}/${i.sub} (deps: ${deps.join(', ') || 'nenhuma'})`;
   }).join('\n');
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key':    apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 800,
-      system: [{
-        type: 'text',
-        text: [
-          'Você é um arquiteto de software especializado em design de módulos e microserviços.',
-          'Analise o grafo de intenções IDD e forneça sugestões de melhoria arquitetural.',
-          'Seja conciso e prático. Foque em padrões de refatoração concretos.',
-          'Retorne APENAS JSON: {"suggestions": ["string", ...]} (máximo 5 sugestões)',
-        ].join('\n'),
-        cache_control: { type: 'ephemeral' },
-      }],
-      messages: [{
-        role: 'user',
-        content: `Grafo de intenções do projeto:\n\n${summary}\n\nForneça sugestões arquiteturais para melhorar coesão, reduzir acoplamento e identificar oportunidades de refatoração.`,
-      }],
-    }),
+  const raw = await provider.completeJson({
+    system: [
+      'Você é um arquiteto de software especializado em design de módulos e microserviços.',
+      'Analise o grafo de intenções IDD e forneça sugestões de melhoria arquitetural.',
+      'Seja conciso e prático. Foque em padrões de refatoração concretos.',
+      'Retorne APENAS JSON: {"suggestions": ["string", ...]} (máximo 5 sugestões)',
+    ].join('\n'),
+    user: `Grafo de intenções do projeto:\n\n${summary}\n\nForneça sugestões arquiteturais para melhorar coesão, reduzir acoplamento e identificar oportunidades de refatoração.`,
+    schemaName: 'idd-suggest-semantic',
+    schema: SUGGEST_SEMANTIC_SCHEMA,
+    effort: 'medium',
+    maxTokens: 1024,
   });
 
-  if (!res.ok) return [];
-  const data = await res.json() as { content: Array<{ type: string; text: string }> };
-  const raw  = data.content.find(b => b.type === 'text')?.text ?? '{}';
-  try {
-    const parsed = JSON.parse(raw.replace(/^```json\s*/m, '').replace(/```$/m, '').trim());
-    return parsed.suggestions ?? [];
-  } catch { return []; }
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Resposta inválida do provedor LLM ao gerar sugestões.');
+  }
+  const obj = raw as Record<string, unknown>;
+  return Array.isArray(obj.suggestions) ? obj.suggestions.map(String) : [];
 }
 
 // ── Comando principal ────────────────────────────────────────────
@@ -243,7 +242,8 @@ export async function cmdSuggest(args: string[]): Promise<void> {
     // ── Análise semântica via LLM (opcional) ────────────────────
     let llmSuggestions: string[] = [];
     if (semanticFlag) {
-      const apiKey = getApiKey();
+      loadDotEnv(root);
+      const apiKey = getApiKey(root) || process.env.ANTHROPIC_AUTH_TOKEN || '';
       if (!apiKey) {
         warn('ANTHROPIC_API_KEY não definida — análise semântica ignorada.');
       } else {
@@ -251,14 +251,15 @@ export async function cmdSuggest(args: string[]): Promise<void> {
         if (!rl.allowed) {
           warn(`Rate limit atingido (${rl.callsUsed}/${rl.callsLimit}). Tente novamente em ${rl.resetInSecs}s.`);
         } else {
-          const model = process.env.IDD_MODEL ?? 'claude-sonnet-5';
-          const spin2 = spinner('Analisando arquitetura via LLM...');
+          const model = resolverModelo();
+          const spin2 = spinner(`Analisando arquitetura via LLM (${model})...`);
           try {
-            llmSuggestions = await semanticSuggest(store, apiKey, model);
+            llmSuggestions = await semanticSuggest(store, process.env.ANTHROPIC_API_KEY ? apiKey : '', model);
             recordCall();
             spin2.stop(true);
-          } catch {
+          } catch (err) {
             spin2.stop(false);
+            warn(`Análise semântica indisponível: ${err instanceof Error ? err.message : String(err)}`);
           }
 
           if (llmSuggestions.length > 0) {

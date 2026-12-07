@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { header, success, info, warn, footer, row, BOLD, RESET, PURPLE } from '../lib/ui.ts';
 import { writeDefaultConfig } from '../lib/config.ts';
 import { checkEnvInGitignore } from '../lib/security.ts';
+import { MODELO_PADRAO } from '../lib/llm/index.ts';
 
 const GITIGNORE_APPEND = `
 # IDD IDE
@@ -88,7 +89,7 @@ export async function cmdInit(args: string[]): Promise<void> {
     fs.writeFileSync(envExample,
       '# IDD IDE — copie para .idd/.env e preencha\n' +
       'ANTHROPIC_API_KEY=sk-ant-...\n' +
-      'IDD_MODEL=claude-sonnet-5\n', 'utf8');
+      `IDD_MODEL=${MODELO_PADRAO}\n`, 'utf8');
     success('.idd/.env.example criado (copie para .idd/.env e preencha)');
   }
 
@@ -232,7 +233,7 @@ function writeWorkflow(cwd: string): boolean {
     '',
     '      - name: Verificar alinhamento (semântico, se API key presente)',
     '        if: ${{ env.HAS_ANTHROPIC_API_KEY == \'true\' }}',
-    '        run: idd verify --semantic --fail-on=critical',
+    '        run: idd verify --semantic --semantic-required --fail-on=critical',
     '        env:',
     '          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}',
     '',

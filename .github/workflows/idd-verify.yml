@@ -33,7 +33,7 @@ jobs:
         run: |
           cd cli
           npx esbuild src/index.ts --bundle --platform=node --target=node22 \
-            --format=esm --outfile=dist/index.js --external:better-sqlite3
+            --format=esm --outfile=dist/index.js --external:better-sqlite3 --external:typescript
           sed -i '2{/^#!/d}' dist/index.js
           chmod +x dist/index.js
 
@@ -41,27 +41,23 @@ jobs:
         run: cd cli && npm test
 
       - name: Governança de contextos (project.intent.yaml — hard gate)
-        run: cd cli && node dist/index.js verify --project
+        run: node cli/dist/index.js verify --project
 
       - name: Dicionário Ubíquo (termos fora do dicionário — hard gate)
-        run: cd cli && node dist/index.js dictionary check --strict
+        run: node cli/dist/index.js dictionary check --strict
 
       - name: Verificar alinhamento (análise estática)
-        run: |
-          cd cli
-          node dist/index.js verify --fail-on=critical
+        run: node cli/dist/index.js verify --fail-on=critical
 
-      - name: Verificar alinhamento (semântico — se API key presente)
+      - name: Verificar alinhamento (semântico — se API key presente, fail-closed)
         if: ${{ env.HAS_ANTHROPIC_API_KEY == 'true' }}
-        run: |
-          cd cli
-          node dist/index.js verify --semantic --fail-on=critical
+        run: node cli/dist/index.js verify --semantic --semantic-required --fail-on=critical
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
       - name: Exibir estatísticas de alinhamento
         if: always()
-        run: cd cli && node dist/index.js stats || true
+        run: node cli/dist/index.js stats || true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
@@ -83,3 +79,6 @@ jobs:
       - run: cd packages/vscode-extension && npm run build
       - run: cd packages/idd-ui-pwa && npm ci --ignore-scripts
       - run: cd packages/idd-ui-pwa && npm run build
+      - run: cd packages/eslint-plugin-idd && npm ci --ignore-scripts
+      - run: cd packages/eslint-plugin-idd && npm test
+      - run: cd packages/eslint-plugin-idd && npm run lint:example
