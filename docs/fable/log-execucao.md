@@ -261,3 +261,74 @@ Este documento registra faticamente cada comando executado, alteração de arqui
 ### 4. Auditoria Independente (Fase 2c — `idd-revisor`):
 - **Rodada 1 (`2026-12-03T19:02:00Z`):** `[ ] Ajustes Necessários` — 3 defeitos bloqueantes identificados (A: bypass *fail-open* no LSP via `@Intent` inexistente/anônimo; B: bypass na bijeção `.intent.yaml`↔TSDoc quando bloco fica entre decorator e assinatura; C: output *fail-open* `outcome=ok` e ausência de `--semantic-required` em `.github/workflows/idd-review.yml`) + 2 limpezas acopladas (`verify.ts` ignorar `project.intent.yaml`; `diff.ts` inconclusivo e `init.ts` `--semantic-required`).
 - **Rodada 2 (`2026-12-03T19:16:00Z`):** **`[x] APROVADA (Selo: ✅ implementado e verificado)`** em `docs/fable/02-plano.md:37, 226-249`, com re-validação independente do coordenador (`extensions/idd-core` build exit 0, `cli` `tsc --noEmit` + build exit 0, `authority-failclosed + ci + review` 85/85 sendo 17/17 E03.5, `npm test` 42 arquivos / 1.145 testes, `dictionary check --strict` 0 avisos, `verify --project` 141 arquivos / 0 violações, `verify --fail-on=critical` 15 intenções / 0 drifts, `fase0 gate1` e `gate2` verdes) e 7 limitações residuais documentadas explicitamente.
+
+---
+
+## Entrega E04: Implementação Canônica do Domínio Racha de Conta Pix e Saneamento do Livro de Recusas (Trilha B — I1, I2)
+
+- **Execução:** 2026-12-03T19:40:24Z até 2026-12-03T19:56:00Z
+- **Status:** Implementada e validada localmente (aguardando auditoria Fase 2c do `idd-revisor`)
+
+### 1. Arquivos Criados e Modificados:
+- `fase0/racha-conta/src/types.ts` *(criado — 133 linhas)*:
+  - Tipos canônicos alinhados a `fase0/racha-conta/modelo/dominio.mmd` e `modelo/estados.yaml`: `EstadoMesa` (`'Aberta' | 'Fechada'`, `:5`, D-044), `EstadoPagamento` (`'Pendente' | 'Confirmado'`, `:8`, D-045), `Participante` (`:11-15`), `ItemConsumido` (`:18-24`), `Consumo` (`:27-30`), `Cota` (`:33-39`), `CobrancaPix` (`:42-48`), `CriarMesaParams` (`:51-57`), `RegistrarItemConsumidoParams` (`:60-66`), `RegistroItemConsumidoResultado` (`:69-72`).
+  - `RegistroEntidadesMesa` (`:79-133`): colaborador em memória que encapsula as entidades filhas associadas (`Participante`, `ItemConsumido`, `Consumo`) mantendo correspondência 1-a-1 entre os 5 atributos próprios de `Mesa` e `dominio.mmd`, sempre retornando cópias defensivas (`ReadonlyArray<T>`) para satisfazer `no-exposed-mutable-state` (`[INV-ENCAP-02]`).
+  - **Observação técnica transparente:** em `dominio.mmd`, `Mesa` possui 5 colunas próprias (`id`, `responsavel_id`, `chave_pix`, `taxa_servico_percentual`, `fechada_em`), e os contratos `Mesa.incluirParticipante` (`allowed_fields: [Participante]`) e `Mesa.registrarItemConsumido` (`allowed_fields: [ItemConsumido, Consumo]`) referenciam entidades filhas e não atributos próprios de `Mesa`. O isolamento em `RegistroEntidadesMesa` preserva a modelagem relacional do MER e a bijeção com `tsdocSync.ts` (`@mutates nenhum`), observando-se que a análise AST estática (`mutationFence.ts`, `@idd/eslint-plugin` e LSP) trata campos colaboradores não-coleção como opacos e não fiscaliza mutações internas ocorridas dentro dos métodos do colaborador.
+- `fase0/racha-conta/src/Mesa.ts` *(criado — 636 linhas)*:
+  - Funções puras de domínio: `normalizarNomeParticipante` (`:18-20`, D-026), `compararNomesAlfabeticamente` (`:23-27`, D-022), `calcularTaxaComercialCentavos` (`:64-86`, aritmética inteira exata em `BigInt` com arredondamento comercial *half-up* D-035: `(2n * numerador + den) / (2n * den)`), `calcularCrc16CcittFalse` (`:89-103`, polinômio `0x1021`, inicial `0xFFFF`), `montarBrCodePix` (`:136-162`, payload EMVCo/BR Code com campo `6304` + CRC-16).
+  - Classe `Mesa` (`:164-636`) com os 5 campos próprios de `dominio.mmd` (`:165-169`), getters seguros (`:186-204`), e os **6 métodos contratados** com blocos TSDoc em bijeção exata com `contratos/*.intent.yaml`:
+    1. `Mesa.criar` (`:206-239`, `TN-01`, `@mutates nenhum`);
+    2. `Mesa.incluirParticipante` (`:241-282`, `TN-02`, `@mutates nenhum`, `@readonly fechada_em`, D-026/D-030/D-031);
+    3. `Mesa.registrarItemConsumido` (`:284-357`, `TN-03`, `@mutates nenhum`, `@readonly fechada_em`, `INV-003`/`INV-004`, D-022/D-030/D-031);
+    4. `Mesa.calcularCotas` (`:359-495`, `TN-04`, `@mutates nenhum`, `@readonly taxa_servico_percentual`, `INV-001`/`INV-002`/`INV-005`, rodízio alfabético contínuo D-002/D-022/D-032/D-035/D-036/D-039);
+    5. `Mesa.fechar` (`:497-519`, `TN-05`, `@mutates fechada_em`, D-031/D-037/D-040);
+    6. `Mesa.gerarCobrancaPix` (`:521-566`, `TN-06`, `@mutates nenhum`, `@readonly fechada_em, chave_pix`, `INV-005`, D-015/D-041).
+  - Helpers de consulta/verificação: `subtotalItensCentavos` (`:569-571`), `taxaServicoCentavos` (`:574-576`), `totalComTaxaCentavos` (`:579-581`), `obterCotaParticipante` (`:587-596`), `validarInvarianteSomaZero` (`:599-613`), `estaTotalmenteQuitada` (`:619-635`, D-044).
+- `fase0/racha-conta/src/Pagamento.ts` *(criado — 127 linhas)*:
+  - Classe `Pagamento` (`:17-127`) com os 6 campos de `dominio.mmd` (`:18-23`), getters `estado`/`estaConfirmado` (`:40-46`) e os **2 métodos contratados**:
+    1. `Pagamento.enviarComprovante` (`:48-97`, `TN-07`, `@mutates nenhum`, D-027/D-028/D-041);
+    2. `Pagamento.confirmar` (`:99-126`, `TN-08`, `@mutates confirmado_em`, `@readonly comprovante_url`, D-024/D-045).
+- `fase0/racha-conta/src/index.ts` *(criado — 29 linhas)*: re-exportações canônicas de `types.ts`, `Mesa.ts` e `Pagamento.ts`.
+- `fase0/racha-conta/src/__tests__/Mesa.test.ts` *(criado — 13 testes)* e `fase0/racha-conta/src/__tests__/Pagamento.test.ts` *(criado — 3 testes)*: cobertura nominal `[A-01]` para todos os 8 contratos, `INV-001`..`INV-005`, casos de borda das decisões e vetor CRC-16/CCITT-FALSE (`'123456789' -> '29B1'`).
+- `cli/src/__tests__/livro-de-recusas.test.ts` *(modificado)*:
+  - Removido o import legado de `paradigma/40-evidencias/apps-exemplos/racha_conta_pix/domain_rules.ts` (`I2`) e substituído por `../../../fase0/racha-conta/src/index.ts` (`:7`).
+  - Preservadas 100% intocadas as Recusas #1 a #6 (`:20-273`).
+  - Atualizada a suíte de Soma Zero (`:286-496`): 50 mesas semeadas (`mulberry32`) validadas em `Mesa` canônica (`INV-001`, `INV-002`, `INV-005`), recusa de divergência de 1 centavo (`:352-373`), prova explícita de divergência contra o algoritmo rejeitado de maior resto (`:375-427`, D-002/D-022/D-032/D-035/D-036) e fluxo ponta-a-ponta `Mesa` + `Pagamento` (`:429-495`).
+
+### 2. Comandos Executados (Sequenciais) e Saídas Reais:
+1. **Typecheck, Build e Gate Canônico E04 (`cli/`):**
+   - Comando: `Set-Location "c:\IDE IDD Claude-VS Code\idd-ide\cli"; npx tsc --noEmit; npm run build; npx vitest run src/__tests__/livro-de-recusas.test.ts`
+   - Saída: `CLI_TSC=0`, `CLI_BUILD=0` (`dist\index.js 1.9mb`, 136ms), `Test Files 1 passed (1), Tests 10 passed (10)` (12.02s), `RECUSAS_EXIT=0`.
+2. **Typecheck `--strict` e Testes Unitários de Aceite (`fase0/racha-conta/src/`):**
+   - `npx tsc --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --allowImportingTsExtensions --skipLibCheck ../fase0/racha-conta/src/{index,Mesa,Pagamento,types}.ts`: `FASE0_TSC=0` (0 erros).
+   - 1ª tentativa Vitest com `--config=false` a partir de `cli/` falhou no carregamento de config (`Cannot resolve entry module false`); executada a partir da raiz com `.\cli\node_modules\.bin\vitest.cmd run "fase0/racha-conta/src/__tests__/Mesa.test.ts" "fase0/racha-conta/src/__tests__/Pagamento.test.ts"`: **`Test Files 2 passed (2), Tests 16 passed (16)`** (2.10s), `FASE0_VITEST=0`.
+3. **Validação Real com `@idd/eslint-plugin` (`state-mutation` + `no-exposed-mutable-state`):**
+   - `npm test` em `packages/eslint-plugin-idd`: `Test Files 4 passed (4), Tests 45 passed (45)`, `ESLINT_PLUGIN_TEST=0`.
+   - `npm run lint:example` em `packages/eslint-plugin-idd`: `ESLINT_PLUGIN_EXAMPLE=0`.
+   - Execução programática da API `ESLint` (`idd.configs.recommended` + `@typescript-eslint/parser`) sobre `fase0/racha-conta/src/{types,Mesa,Pagamento,index}.ts`:
+     - 1ª tentativa sem `cwd: root` retornou aviso do ESLint 9 (`File ignored because outside of base path`).
+     - Re-execução com `cwd: path.resolve('../..')` + controle negativo in-memory (`__probe__.ts` mutando `@readonly a`):
+       - `types.ts`: `errors=0 warnings=0`
+       - `Mesa.ts`: `errors=0 warnings=0`
+       - `Pagamento.ts`: `errors=0 warnings=0`
+       - `index.ts`: `errors=0 warnings=0`
+       - `NEGATIVE_CONTROL_ERRORS=1` (`idd/state-mutation:[INV-ENCAP-01]`)
+       - `TOTAL_ERRORS=0 TOTAL_WARNINGS=0`, `ESLINT_RACHA_EXIT=0`.
+4. **Verificadores CLI e Gates da Fase 0 na Raiz (`c:\IDE IDD Claude-VS Code\idd-ide`):**
+   - `node cli/dist/index.js verify fase0/racha-conta/contratos --fail-on=critical`: 8 intenções verificadas, **score `100%`** e **0 testes faltando (`—`)** em todos os 8 contratos, **0 drifts críticos** (apenas avisos não-críticos do dicionário da raiz `.intent/ubiquitous-dictionary.json` para termos específicos do caso `racha-conta`), `VERIFY_RACHA_EXIT=0`.
+   - `node cli/dist/index.js verify --fail-on=critical`: 15 intenções verificadas, 0 drifts críticos, `VERIFY_ALL_EXIT=0`.
+   - `node cli/dist/index.js dictionary check --strict`: 18 termos no dicionário, 0 avisos (todos os 8 contratos de `racha-conta` com 0 termos fora do dicionário), `DICT_EXIT=0`.
+   - `node cli/dist/index.js verify --project`: 141 arquivos analisados, 0 importações ilegais, `PROJECT_EXIT=0`.
+   - `node cli/dist/index.js fase0 gate1 racha-conta`: Gate 1 verde (53 decisões SHA-256 íntegras), `GATE1_EXIT=0`.
+   - `node cli/dist/index.js fase0 gate2 racha-conta`: Gate 2 verde (critérios `a`..`u` + `d`), `GATE2_EXIT=0`.
+5. **Suíte Completa de Regressão (`npm test` em `cli/`, isolada):**
+   - **`Test Files 42 passed (42), Tests 1147 passed (1147)`**, Duration 54.91s, `NPM_TEST_EXIT=0`. Zero regressões.
+6. **Varredura de Referências Legadas (`I2`):**
+   - `Select-String -Path "cli/src/__tests__/*.ts","fase0/racha-conta/src/**/*.ts" -Pattern "domain_rules|MesaRachaDominio"`: zero ocorrências.
+
+### 3. Auditoria Independente (Fase 2c — `idd-revisor`):
+- **Rodada 1 (`2026-12-07T00:50:00Z`):** **`[x] APROVADA (Selo: ✅ implementado e verificado)`** em `docs/fable/02-plano.md:47, 273-305`, sem necessidade de Rodada 2:
+  - Conferida correspondência 1-a-1 de `types.ts`/`index.ts` com `modelo/dominio.mmd` e `modelo/estados.yaml`, cobertura canônica dos 8 contratos (`Mesa.criar`, `Mesa.incluirParticipante`, `Mesa.registrarItemConsumido`, `Mesa.calcularCotas`, `Mesa.fechar`, `Mesa.gerarCobrancaPix`, `Pagamento.enviarComprovante`, `Pagamento.confirmar`) e `Mesa.estaTotalmenteQuitada`, bijeção TSDoc exata e testes `[A-01]` dedicados (`Mesa.test.ts` 13/13, `Pagamento.test.ts` 3/3).
+  - Validado o saneamento do Livro de Recusas (`cli/src/__tests__/livro-de-recusas.test.ts:7, 20-273, 286-495`: Recusas #1–#6 intocadas, zero referências a `domain_rules.ts`/`MesaRachaDominio`, 50 mesas semeadas e prova de divergência contra maior resto), mais validação `@idd/eslint-plugin` (0 erros / 0 avisos com controle negativo `[INV-ENCAP-01]`) e regressão completa (`42` arquivos / `1.147` testes).
+  - **6 limitações residuais conhecidas registradas** em `docs/fable/02-plano.md:300-305`: opacidade de `RegistroEntidadesMesa` perante análise AST estática; métodos fábrica `static` fora das cercas `this`-cêntricas; substituição em memória em `Pagamento.enviarComprovante` dependente de `pagamentoAnterior`; parâmetros padrão/autorização por chamador em `Mesa` e `Pagamento.confirmar`; escopo de IDs `[A-01]` por arquivo em `checkAcceptanceTests` (`verify.ts:859-890`); e invariantes `fast-check` (10.000 iterações) / prova SMT Z3 reservadas a **E05**.
+
