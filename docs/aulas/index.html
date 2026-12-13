@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trilha IDD para Leigos — Aulas 01 a 07</title>
+  <link rel="stylesheet" href="./aulas-kit.css" />
+  <style>
+    :root {
+      --bg: #090e1c;
+      --surface: #121b33;
+      --surface-2: #182544;
+      --border: #26365e;
+      --text: #f1f5ff;
+      --muted: #9eb0d6;
+      --primary: #5b8cff;
+      --accent: #22d3ee;
+      --ok-bright: #22c55e;
+      --warn: #EF9F27;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top left, #142246 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 22px;
+      background: rgba(9, 14, 28, 0.92);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; }
+    .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .wrap {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #132349, #0e1832);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
+    }
+    .hero h1 { margin: 0; font-size: 24px; line-height: 1.25; }
+    .hero p { margin: 0; font-size: 14.5px; color: #cbd5e1; line-height: 1.55; max-width: 880px; }
+
+    .honest-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(239, 159, 39, 0.11);
+      border: 1px solid rgba(239, 159, 39, 0.42);
+      font-size: 13px;
+      color: #fef3c7;
+    }
+
+    .progress-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .prog-bar-wrap {
+      flex: 1 1 260px;
+      height: 10px;
+      background: #070b17;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .prog-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok-bright));
+      transition: width 0.3s ease;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 14px;
+    }
+
+    .lesson-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+    .lesson-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .lesson-card.featured {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #132844, #0f1d3a);
+      border: 2px solid rgba(34, 211, 238, 0.65);
+    }
+    .lesson-card.optional {
+      border-style: dashed;
+      border-color: rgba(158, 176, 214, 0.45);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .tag-core { background: rgba(91, 140, 255, 0.2); color: #bfdbfe; border: 1px solid rgba(91, 140, 255, 0.45); }
+    .tag-opt { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+    .tag-pract { background: rgba(29, 158, 117, 0.22); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.6); }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .status-pill.done { color: #86efac; }
+
+    .lesson-card h2 { margin: 0; font-size: 16.5px; line-height: 1.3; }
+    .lesson-card p { margin: 0; font-size: 13.2px; color: var(--muted); line-height: 1.48; flex: 1; }
+
+    .card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 12.8px;
+      font-weight: 700;
+      font-family: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), #7c5cff); border-color: transparent; color: #fff; }
+    .btn-ok { background: linear-gradient(135deg, #16a34a, #22c55e); border-color: transparent; color: #052e16; }
+
+    .foot-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      text-align: center;
+      padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">PARADIGMA IDD • ELIÉZER ROSA</span>
+      <span class="brand-title">Trilha Prática para Leigos</span>
+    </div>
+    <div class="top-right">
+      <button type="button" class="btn" onclick="window.IDDAulasKit && window.IDDAulasKit.openRealityModal()">⚠️ O que o IDD NÃO faz por você</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Aprenda a comandar Inteligência Artificial para criar aplicativos — sem precisar saber programar</h1>
+      <p>
+        Nesta trilha de <strong>7 aulas curtas e interativas</strong>, você acompanha a construção do <em>Meu Cofrinho</em> passo a passo:
+        primeiro define <strong>o quê</strong> deseja e quais regras nunca podem quebrar, depois entende o pipeline do <strong>IDD-IDE</strong>
+        e termina na <strong>Aula 07</strong> com um kit completo para aplicar tudo hoje mesmo em qualquer chat de IA, mesmo sem a extensão pronta.
+      </p>
+      <div class="honest-strip">
+        <span><strong>🧪 Transparência:</strong> as oficinas das Aulas 01–06 são <strong>simulações didáticas no navegador</strong> para você treinar sem custo. O motor CLI real e o fiscal AST existem no repositório <code>idd-ide</code>, enquanto a extensão visual completa está em desenvolvimento.</span>
+      </div>
+    </section>
+
+    <section class="progress-card">
+      <div>
+        <strong style="font-size:14px;">Seu Progresso na Trilha</strong>
+        <div id="progText" style="font-size:12.5px;color:var(--muted);">Carregando progresso local...</div>
+      </div>
+      <div class="prog-bar-wrap"><div class="prog-bar-fill" id="progFill"></div></div>
+      <button type="button" class="btn" onclick="resetProgress()">↺ Zerar progresso</button>
+    </section>
+
+    <section class="grid" id="lessonsGrid"></section>
+
+    <p class="foot-note">
+      Dúvida em algum termo técnico? Clique em <strong>📖 Glossário</strong> no topo de qualquer aula • Funciona 100% no navegador (offline em <code>file:///</code> ou na web).
+    </p>
+  </main>
+
+  <script>
+    const LESSONS = [
+      {
+        id: '01',
+        href: './aula-01-dev-do-futuro-idd.html',
+        title: 'Aula 01 — Dev do Futuro com IA & Paradigma IDD',
+        desc: 'Por que pedir código no improviso falha e como você assume o comando definindo o quê e por quê.',
+        time: '~7 min',
+        track: '⭐ Essencial',
+        cls: 'tag-core',
+        cardCls: ''
+      },
+      {
+        id: '02',
+        href: './aula-02-pipeline-idd-ide.html',
+        title: 'Aula 02 — Visão Geral do Pipeline IDD-IDE',
+        desc: 'Conheça o caminho completo da ideia até o código fiscalizado: Captura, Motor, Verifier e Grafo.',
+        time: '~6 min',
+        track: '⭐ Essencial',
+        cls: 'tag-core',
+        cardCls: ''
+      },
+      {
+        id: '03',
+        href: './aula-03-etapa1-mer-uml.html',
+        title: 'Aula 03 — Etapa 1: Intenção, Fichas (MER) e Fases (UML)',
+        desc: 'Aprenda a organizar os dados (1:N) e o semáforo de estados (Aberto, Encerrado) antes de gerar código.',
+        time: '~7 min',
+        track: '⭐ Essencial',
+        cls: 'tag-core',
+        cardCls: ''
+      },
+      {
+        id: '04',
+        href: './aula-04-intent-engine.html',
+        title: 'Aula 04 — Intent Engine: As 4 Engrenagens Internas',
+        desc: 'Veja como o motor lê o contrato, junta dependências, pede saída estruturada e calcula o lacre (hash).',
+        time: '~6 min',
+        track: '🔧 Opcional — Por Dentro do Motor',
+        cls: 'tag-opt',
+        cardCls: 'optional'
+      },
+      {
+        id: '05',
+        href: './aula-05-cerca-e-drift.html',
+        title: 'Aula 05 — Cerca de Mutação & Fiscal (Intent Verifier)',
+        desc: 'Como travar os campos que a IA não pode alterar e bloquear mudanças fora do contrato antes de salvar.',
+        time: '~6 min',
+        track: '⭐ Essencial',
+        cls: 'tag-core',
+        cardCls: ''
+      },
+      {
+        id: '06',
+        href: './aula-06-grafo-store-loop.html',
+        title: 'Aula 06 — Grafo de Impacto, Memória e Evolução Contínua',
+        desc: 'Como prever efeito cascata quando você muda uma regra e manter o app crescendo sem bagunça.',
+        time: '~6 min',
+        track: '⭐ Essencial',
+        cls: 'tag-core',
+        cardCls: ''
+      },
+      {
+        id: '07',
+        href: './aula-07-idd-sem-extensao.html',
+        title: 'Aula 07 — Prática Completa Hoje: Seguir o Pipeline IDD Sem Extensão',
+        desc: 'Gere os 5 arquivos do seu projeto real, resolva ambiguidades ao vivo, copie os 3 prompts prontos (com auditoria em 2º chat limpo) e teste os 3 cenários maldosos em qualquer IA!',
+        time: '~10 min',
+        track: '🚀 FINAL PRÁTICO — USE HOJE',
+        cls: 'tag-pract',
+        cardCls: 'featured'
+      }
+    ];
+
+    function renderGrid() {
+      const prog = window.IDDAulasKit ? window.IDDAulasKit.loadProgress() : { visited: {}, challengeDone: {} };
+      const grid = document.getElementById('lessonsGrid');
+
+      let doneCount = 0;
+      let visitCount = 0;
+
+      grid.innerHTML = LESSONS.map(l => {
+        const chDone = Boolean(prog.challengeDone && prog.challengeDone[l.id]);
+        const visited = Boolean(prog.visited && prog.visited[l.id]);
+        if (chDone) doneCount++;
+        if (visited) visitCount++;
+
+        const stText = chDone
+          ? '✅ Desafio concluído'
+          : (visited ? '👁️ Visitada' : '⏳ Não iniciada');
+        const stCls = chDone ? 'status-pill done' : 'status-pill';
+        const btnCls = l.id === '07' ? 'btn btn-ok' : 'btn btn-primary';
+
+        return `
+          <article class="lesson-card ${l.cardCls}">
+            <div class="card-top">
+              <span class="tag ${l.cls}">${l.track} • ${l.time}</span>
+              <span class="${stCls}">${stText}</span>
+            </div>
+            <h2>${l.title}</h2>
+            <p>${l.desc}</p>
+            <div class="card-actions">
+              <a class="${btnCls}" href="${l.href}">${l.id === '07' ? '🚀 Abrir Aula Final Prática →' : 'Abrir Aula →'}</a>
+              <button type="button" class="btn" onclick="window.IDDAulasKit && window.IDDAulasKit.openChallenge('${l.id}')">🎯 Desafio</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const pct = Math.round((doneCount / LESSONS.length) * 100);
+      document.getElementById('progFill').style.width = pct + '%';
+      document.getElementById('progText').textContent =
+        `${visitCount}/7 aulas abertas • ${doneCount}/7 micro-desafios concluídos (${pct}%)`;
+    }
+
+    function resetProgress() {
+      if (!window.IDDAulasKit) return;
+      window.IDDAulasKit.saveProgress({ visited: {}, challengeDone: {} });
+      renderGrid();
+    }
+
+    window.addEventListener('idd:progress', renderGrid);
+    document.addEventListener('DOMContentLoaded', renderGrid);
+  </script>
+  <script src="./aulas-kit.js" data-aula="index"></script>
+</body>
+</html>

@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 05 — Cerca de Mutação &amp; Intent Verifier (Drift)</title>
+  <style>
+    :root {
+      --bg: #090e1c;
+      --surface: #121b33;
+      --surface-2: #182544;
+      --border: #26365e;
+      --text: #f1f5ff;
+      --muted: #9eb0d6;
+      --primary: #5b8cff;
+      --accent: #22d3ee;
+      --ok: #1D9E75;
+      --ok-bright: #22c55e;
+      --warn: #EF9F27;
+      --drift: #E24B4A;
+      --radius: 18px;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      --mono: "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #142246 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP BAR — 1 linha limpa */
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: rgba(9, 14, 28, 0.92);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; }
+    .back-link {
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .back-link:hover { color: #fff; border-color: var(--accent); }
+
+    .dots-nav { display: flex; align-items: center; gap: 7px; }
+    .step-dot {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .step-dot:hover { border-color: var(--accent); color: #fff; }
+    .step-dot.active {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      border-color: transparent;
+      color: #fff;
+    }
+    .step-dot.done { border-color: rgba(34, 197, 94, 0.6); color: #86efac; }
+
+    .top-right { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    .monitor-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 12px 4px 4px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 999px;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .monitor-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .monitor-btn img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      display: block;
+    }
+    .monitor-btn div { text-align: left; line-height: 1.15; }
+    .monitor-btn strong { display: block; font-size: 12.5px; }
+    .monitor-btn span { display: block; font-size: 10.5px; color: #67e8f9; }
+
+    /* MAIN 2-COLUMN WORKSPACE */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1.12fr;
+      gap: 16px;
+      padding: 15px 20px;
+      max-width: 1500px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    /* PROFESSOR-IA */
+    .prof-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #132349, #0e1832);
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-avatar {
+      width: 74px;
+      height: 74px;
+      flex: 0 0 74px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(34, 211, 238, 0.7);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.25);
+      background: #050a18;
+    }
+    .ai-avatar.speaking {
+      animation: speakHalo 1.1s infinite ease-in-out;
+      border-color: #67e8f9;
+    }
+    .ai-avatar.speaking .ai-wave { animation: waveMove 0.4s infinite alternate ease-in-out; }
+    .ai-eyes { transform-origin: center; animation: blink 5s infinite; }
+    @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+    @keyframes waveMove { from { transform: scaleY(0.6); opacity: 0.55; } to { transform: scaleY(1.25); opacity: 1; } }
+    @keyframes speakHalo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+    }
+
+    .prof-info { flex: 1; min-width: 0; }
+    .prof-info h1 { margin: 0 0 4px; font-size: 18px; line-height: 1.25; }
+    .prof-speech { margin: 0; font-size: 13px; color: #c7dcff; line-height: 1.4; }
+    .voice-pill {
+      flex: 0 0 auto;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #67e8f9;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .voice-pill:hover { background: rgba(34, 211, 238, 0.24); }
+
+    .prof-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .prof-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(9, 14, 28, 0.45);
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.2s ease;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), #7c5cff); border-color: transparent; color: #fff; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ok { background: linear-gradient(135deg, #16a34a, #22c55e); border-color: transparent; color: #052e16; }
+    .btn-danger { background: rgba(226, 75, 74, 0.18); border-color: rgba(226, 75, 74, 0.65); color: #fecaca; }
+    .btn-warn { background: rgba(239, 159, 39, 0.18); border-color: rgba(239, 159, 39, 0.65); color: #fde68a; }
+    .btn-accent { background: rgba(34, 211, 238, 0.16); border-color: rgba(34, 211, 238, 0.55); color: #67e8f9; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 10px; }
+
+    /* Content blocks */
+    .simple-list { display: flex; flex-direction: column; gap: 10px; }
+    .simple-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .simple-item:hover, .simple-item.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.14);
+    }
+    .num-circle {
+      width: 31px;
+      height: 31px;
+      flex: 0 0 31px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--primary));
+      color: #061326;
+      font-weight: 900;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+    }
+    .simple-item strong { display: block; font-size: 14px; }
+    .simple-item span { display: block; font-size: 12.5px; color: var(--muted); }
+
+    .quote-box {
+      padding: 13px 15px;
+      border-radius: 14px;
+      background: rgba(91, 140, 255, 0.12);
+      border-left: 4px solid var(--accent);
+      font-size: 14px;
+      line-height: 1.48;
+    }
+
+    .layer-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .layer-node {
+      padding: 9px 8px;
+      border-radius: 11px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      text-align: center;
+      font-size: 11.5px;
+    }
+    .layer-node.on {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.16);
+      color: #fff;
+    }
+    .layer-node strong { display: block; font-size: 12px; margin-top: 3px; }
+    .layer-node span { display: block; font-size: 10.5px; color: var(--muted); }
+
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mini-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .mini-box strong { display: block; margin-bottom: 3px; font-size: 13px; }
+    .mini-box span { color: var(--muted); }
+
+    .task-strip {
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: rgba(34, 197, 94, 0.11);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .task-strip p { margin: 0; font-size: 13px; color: #dcfce7; }
+
+    /* RIGHT: OFICINA DO VERIFIER */
+    .lab-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 16px;
+      background: #0e172e;
+      border-bottom: 1px solid var(--border);
+    }
+    .lab-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lab-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lab-tab.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .demo-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .lab-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      overflow-y: auto;
+      background: #0a1022;
+    }
+
+    /* Contract summary bar */
+    .contract-pill {
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: #0e1a36;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #bae6fd;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .code-editor {
+      width: 100%;
+      min-height: 115px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #050914;
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.48;
+      resize: none;
+    }
+    .code-editor:focus { outline: none; border-color: var(--accent); }
+
+    .diag-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .diag-item {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      border-left: 4px solid var(--ok-bright);
+      background: rgba(29, 158, 117, 0.16);
+      color: #dcfce7;
+    }
+    .diag-item.crit {
+      border-left-color: var(--drift);
+      background: rgba(226, 75, 74, 0.18);
+      color: #fecaca;
+    }
+    .diag-item.warn {
+      border-left-color: var(--warn);
+      background: rgba(239, 159, 39, 0.16);
+      color: #fde68a;
+    }
+
+    /* Gate Card */
+    .gate-box {
+      border-radius: 16px;
+      padding: 18px;
+      border: 2px solid var(--ok-bright);
+      background: linear-gradient(150deg, rgba(29, 158, 117, 0.2), #0c142b);
+      text-align: center;
+    }
+    .gate-box.blocked {
+      border-color: var(--drift);
+      background: linear-gradient(150deg, rgba(226, 75, 74, 0.22), #180c14);
+    }
+    .gate-box h2 { margin: 0 0 6px; font-size: 19px; }
+    .gate-box p { margin: 0 0 12px; font-size: 13px; color: #dbeafe; }
+
+    .field-group { margin-bottom: 8px; }
+    .field-group label { display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    .field-input {
+      width: 100%; padding: 8px 11px; border-radius: 10px;
+      border: 1px solid var(--border); background: #0a1022; color: #fff; font-size: 13px;
+    }
+
+    /* SPOTLIGHT */
+    .spotlight {
+      outline: 3px solid var(--accent) !important;
+      outline-offset: -2px;
+      box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.25), 0 0 32px rgba(34, 211, 238, 0.55) !important;
+      position: relative;
+      z-index: 50;
+    }
+    .beacon {
+      position: fixed;
+      z-index: 120;
+      background: linear-gradient(135deg, #22d3ee, #5b8cff);
+      color: #041024;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+    }
+    .beacon.show { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* MODAL MONITOR */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(4, 8, 20, 0.76);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .modal-head img {
+      width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent);
+    }
+    .modal-card textarea {
+      width: 100%; min-height: 90px; padding: 10px 12px; border-radius: 11px;
+      border: 1px solid var(--border); background: #0a1022; color: #fff; font-family: var(--sans); font-size: 13.5px;
+    }
+
+    .hidden { display: none !important; }
+    canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 200; }
+
+    @media (max-width: 920px) {
+      html, body { height: auto; overflow: auto; }
+      .stage { grid-template-columns: 1fr; }
+      .dots-nav { display: none; }
+      .layer-strip { grid-template-columns: 1fr; }
+    }
+  </style>
+  <link rel="stylesheet" href="./aulas-kit.css" />
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div id="beacon" class="beacon"></div>
+
+  <!-- MODAL: PERGUNTE AO MONITOR VIA E-MAIL -->
+  <div id="monitorModal" class="modal-bg hidden" onclick="if(event.target===this) closeMonitor()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <img id="modalPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa" />
+        <div>
+          <strong style="font-size:16px;display:block;">Dúvida para o Monitor</strong>
+          <span style="font-size:12px;color:#67e8f9;">Eliézer Rosa • zico.josias@gmail.com</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="qNome">Seu nome</label>
+        <input id="qNome" class="field-input" type="text" placeholder="Como podemos te chamar?" />
+      </div>
+      <div class="field-group">
+        <label for="qMsg">Sua pergunta</label>
+        <textarea id="qMsg" placeholder="Escreva sua dúvida sobre a Cerca de Mutação ou Intent Verifier..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="sendEmail('mailto')">📧 Enviar E-mail</button>
+        <button class="btn btn-accent btn-sm" onclick="sendEmail('gmail')">🌐 Abrir Gmail</button>
+        <button class="btn btn-sm" style="margin-left:auto;" onclick="closeMonitor()">Fechar</button>
+      </div>
+      <div id="qStatus" style="font-size:12px;margin-top:8px;color:#86efac;min-height:16px;"></div>
+    </div>
+  </div>
+
+  <!-- TOPO -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">AULA 05 • VERIFIER</span>
+      <span class="brand-title">Cerca de Mutação &amp; Drift</span>
+      <a class="back-link" href="./aula-04-intent-engine.html">← Aula 04</a>
+    </div>
+
+    <nav class="dots-nav" id="dotsNav" aria-label="Etapas"></nav>
+
+    <div class="top-right">
+      <button class="icon-btn" id="btnAudio" title="Ligar/Desligar voz">🔊 Voz</button>
+      <button class="monitor-btn" id="zone-monitor" onclick="openMonitor()" title="Clique para enviar uma pergunta por e-mail ao Monitor">
+        <img id="topPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa — Monitor da Aula" />
+        <div>
+          <strong>Eliézer Rosa</strong>
+          <span>Monitor • Tirar dúvida</span>
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- ESTÚDIO 2 COLUNAS -->
+  <main class="stage">
+    <!-- ESQUERDA: PROFESSOR-IA -->
+    <section class="card" id="zone-prof">
+      <div class="prof-top">
+        <div class="ai-avatar" id="aiAvatar" aria-hidden="true">
+          <svg width="74" height="74" viewBox="0 0 120 120" fill="none">
+            <defs>
+              <radialGradient id="bgG" cx="50%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#1f468a"/>
+                <stop offset="60%" stop-color="#0a142a"/>
+                <stop offset="100%" stop-color="#040814"/>
+              </radialGradient>
+              <linearGradient id="shellG" x1="20%" y1="10%" x2="82%" y2="95%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="35%" stop-color="#cbd8ec"/>
+                <stop offset="72%" stop-color="#647aa3"/>
+                <stop offset="100%" stop-color="#22304d"/>
+              </linearGradient>
+              <linearGradient id="visorG" x1="20%" y1="15%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="45%" stop-color="#070d1c"/>
+                <stop offset="100%" stop-color="#0f2142"/>
+              </linearGradient>
+              <radialGradient id="eyeG" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="30%" stop-color="#67e8f9"/>
+                <stop offset="70%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#0891b2" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.2" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <rect width="120" height="120" fill="url(#bgG)"/>
+            <path d="M18 98 C28 80, 92 80, 102 98 L112 120 L8 120 Z" fill="#1e293b"/>
+            <path d="M24 98 C35 87, 85 87, 96 98" stroke="#22d3ee" stroke-width="2" filter="url(#glow)"/>
+            <path d="M48 79 L72 79 L76 96 L44 96 Z" fill="#0f172a"/>
+            <rect x="21" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <rect x="92" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <line x1="24.5" y1="48" x2="24.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <line x1="95.5" y1="48" x2="95.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <path d="M60 14 C82 14, 94 27, 94 50 C94 69, 80 84, 60 85 C40 84, 26 69, 26 50 C26 27, 38 14, 60 14 Z" fill="url(#shellG)" stroke="#67e8f9" stroke-opacity="0.5"/>
+            <circle cx="60" cy="23" r="2.2" fill="#67e8f9" filter="url(#glow)"/>
+            <path d="M33 44 C33 34, 44 30, 60 30 C76 30, 87 34, 87 44 C87 62, 76 75, 60 76 C44 75, 33 62, 33 44 Z" fill="url(#visorG)"/>
+            <path d="M37 42 C39 35, 48 32, 60 32 C69 32, 75 34, 79 38 C64 38, 48 43, 38 51 Z" fill="#ffffff" fill-opacity="0.18"/>
+            <g class="ai-eyes">
+              <circle cx="47" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="47" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="47" cy="49" r="2.2" fill="#ffffff"/>
+              <circle cx="73" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="73" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="73" cy="49" r="2.2" fill="#ffffff"/>
+            </g>
+            <g class="ai-wave" style="transform-origin:60px 65px;" filter="url(#glow)">
+              <rect x="49" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+              <rect x="53.5" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="58.5" y="61" width="3" height="9" rx="1.2" fill="#ffffff"/>
+              <rect x="64" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="68.5" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="prof-info">
+          <h1 id="stepTitle">Aula 05 — Cerca de Mutação &amp; Drift</h1>
+          <p class="prof-speech" id="profSpeech">Hoje você vai conhecer o vigia automático que protege seu app sempre que o código é salvo!</p>
+        </div>
+
+        <button class="voice-pill" onclick="replayCurrent()">🔊 Ouvir</button>
+      </div>
+
+      <div class="prof-body" id="profBody"></div>
+
+      <div class="prof-footer">
+        <button class="btn btn-sm" id="btnBack" onclick="prevStep()">← Voltar</button>
+        <button class="btn btn-primary" id="btnNext" onclick="nextStep()">Conhecer o Vigia →</button>
+      </div>
+    </section>
+
+    <!-- DIREITA: OFICINA DO VERIFIER (CERCA + PADRÕES + PORTÃO PRE-COMMIT) -->
+    <section class="card" id="zone-lab">
+      <div class="lab-top">
+        <div class="lab-tabs">
+          <button class="lab-tab active" data-tab="fence" onclick="showLab('fence')">1. Cerca de Mutação</button>
+          <button class="lab-tab" data-tab="static" onclick="showLab('static')">2. Segurança &amp; Termos</button>
+          <button class="lab-tab" data-tab="gate" onclick="showLab('gate')">3. Portão Pre-Commit</button>
+        </div>
+        <span class="demo-tag">🧪 Intent Verifier</span>
+      </div>
+
+      <div class="lab-body">
+        <!-- ABA 1: CERCA DE MUTAÇÃO AO VIVO (INV-ENCAP-01 / INV-UI-04 / INV-UI-05) -->
+        <div id="lab-fence">
+          <div class="contract-pill">
+            <span>✅ allowed_fields: <strong>["saldo"]</strong></span>
+            <span>🔒 read_only_fields: <strong>["historicoSalvo"]</strong></span>
+          </div>
+
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-ok btn-sm" onclick="loadSnippet('clean')">✅ Código Limpo</button>
+            <button class="btn btn-danger btn-sm" onclick="loadSnippet('readonly')">🔒 INV-ENCAP-01</button>
+            <button class="btn btn-danger btn-sm" onclick="loadSnippet('disallowed')">🚧 INV-UI-04</button>
+            <button class="btn btn-warn btn-sm" onclick="loadSnippet('dynamic')">❓ INV-UI-05</button>
+          </div>
+
+          <textarea id="codeInput" class="code-editor" spellcheck="false" oninput="auditCode()"></textarea>
+
+          <div class="diag-list" id="fenceDiags"></div>
+        </div>
+
+        <!-- ABA 2: PADRÕES PROIBIDOS (IntentVerifier.ts) + DICIONÁRIO UBÍQUO -->
+        <div id="lab-static" class="hidden">
+          <div style="font-size:12.5px;color:#67e8f9;font-weight:700;">🔎 Auditoria instantânea sem IA (off-line e determinística):</div>
+
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-danger btn-sm" onclick="loadSnippet('leak')">🔑 Vazar Senha no Log</button>
+            <button class="btn btn-warn btn-sm" onclick="loadSnippet('selectAll')">⚠️ Usar SELECT *</button>
+            <button class="btn btn-warn btn-sm" onclick="loadSnippet('wrongTerm')">📖 Termo Fora do Dicionário</button>
+            <button class="btn btn-ok btn-sm" onclick="loadSnippet('clean')">✅ Tudo Limpo</button>
+          </div>
+
+          <pre id="staticCodeView" class="code-editor" style="min-height:95px;overflow:auto;margin:0;"></pre>
+          <div class="diag-list" id="staticDiags"></div>
+        </div>
+
+        <!-- ABA 3: PORTÃO PRE-COMMIT + COFRINHO V5 AUDITADO -->
+        <div id="lab-gate" class="hidden">
+          <div id="gateBox" class="gate-box">
+            <h2 id="gateTitle">🟢 COMMIT LIBERADO — 0 Drifts!</h2>
+            <p id="gateDesc">Todas as 3 camadas do Intent Verifier aprovaram o Cofrinho v5. O código respeita 100% do contrato.</p>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn btn-danger btn-sm" onclick="loadSnippet('readonly'); showLab('gate');">💥 Injetar Drift e Testar Bloqueio</button>
+              <button class="btn btn-ok btn-sm" onclick="loadSnippet('clean'); showLab('gate');">🛠️ Corrigir Código</button>
+              <button class="btn btn-primary btn-sm" id="btnExportV5" onclick="exportV5Report()">⬇️ Baixar Cofrinho v5 Auditado</button>
+            </div>
+          </div>
+
+          <div class="diag-list" id="gateSummary"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VOZ & SOM (Ritmo normal e calmo, sem delay longo)
+    // =========================================================================
+    let voiceEnabled = true;
+    let runToken = 0;
+    let autoplayBlocked = false;
+    let audioCtx = null;
+
+    function beep(freq = 520, dur = 0.08) {
+      if (!voiceEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = freq;
+        g.gain.value = 0.06;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function getPtVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const list = window.speechSynthesis.getVoices();
+      return list.find(v => /pt-br/i.test(v.lang)) || list.find(v => /^pt/i.test(v.lang)) || null;
+    }
+
+    function stopAllVoice() {
+      runToken++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('aiAvatar').classList.remove('speaking');
+      clearSpotlight();
+    }
+
+    function speakAsync(text, token) {
+      return new Promise(resolve => {
+        const av = document.getElementById('aiAvatar');
+        if (!voiceEnabled || !('speechSynthesis' in window)) {
+          setTimeout(resolve, 2200);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        let settled = false;
+        let started = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          av.classList.remove('speaking');
+          resolve();
+        };
+
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'pt-BR';
+        u.rate = 1.0;
+        const v = getPtVoice();
+        if (v) u.voice = v;
+
+        const guard = setTimeout(() => {
+          if (!started && !settled && token === runToken) {
+            autoplayBlocked = true;
+            const hint = document.getElementById('unlockHint');
+            if (hint) hint.classList.remove('hidden');
+            setTimeout(finish, 2400);
+          }
+        }, 550);
+
+        const maxWait = setTimeout(() => { clearTimeout(guard); finish(); }, 12500);
+
+        u.onstart = () => {
+          started = true;
+          autoplayBlocked = false;
+          clearTimeout(guard);
+          av.classList.add('speaking');
+          const hint = document.getElementById('unlockHint');
+          if (hint) hint.classList.add('hidden');
+        };
+        u.onend = () => { clearTimeout(guard); clearTimeout(maxWait); finish(); };
+        u.onerror = () => { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, started ? 0 : 2200); };
+
+        try { window.speechSynthesis.speak(u); } catch (_) { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, 2200); }
+      });
+    }
+
+    function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // =========================================================================
+    // 2. SPOTLIGHT DA INTRODUÇÃO (3 Zonas)
+    // =========================================================================
+    const TOUR_POINTS = [
+      {
+        id: 'zone-prof',
+        badge: '① Professor-IA (O Vigia do Código)',
+        speech: 'Aqui na esquerda eu explico como a Cerca de Mutação e o Intent Verifier vigiam seu código automaticamente cada vez que você ou a IA salvam um arquivo.'
+      },
+      {
+        id: 'zone-lab',
+        badge: '② Laboratório do Intent Verifier',
+        speech: 'Aqui na direita você vai testar violações reais com um clique, ver o alarme disparar na hora e testar o Portão Pre-Commit que impede subir bugs.'
+      },
+      {
+        id: 'zone-monitor',
+        badge: '③ Monitor Eliézer Rosa',
+        speech: 'E no topo direito fica o monitor Eliézer Rosa. Qualquer dúvida, clique na foto dele para mandar sua pergunta por e-mail.'
+      }
+    ];
+
+    function clearSpotlight() {
+      document.querySelectorAll('.spotlight').forEach(e => e.classList.remove('spotlight'));
+      document.querySelectorAll('.simple-item.active').forEach(e => e.classList.remove('active'));
+      document.getElementById('beacon').classList.remove('show');
+    }
+
+    function highlightPoint(idx) {
+      clearSpotlight();
+      const pt = TOUR_POINTS[idx];
+      if (!pt) return;
+      const el = document.getElementById(pt.id);
+      if (!el) return;
+      el.classList.add('spotlight');
+      const items = document.querySelectorAll('#introList .simple-item');
+      if (items[idx]) items[idx].classList.add('active');
+
+      const r = el.getBoundingClientRect();
+      const b = document.getElementById('beacon');
+      b.textContent = pt.badge;
+      b.classList.add('show');
+      b.style.top = Math.max(8, Math.min(window.innerHeight - 42, r.top + 10)) + 'px';
+      b.style.left = Math.max(12, Math.min(window.innerWidth - 290, r.left + 12)) + 'px';
+      document.getElementById('profSpeech').textContent = pt.speech;
+      beep(470 + idx * 55, 0.07);
+    }
+
+    async function runIntroTour() {
+      const token = ++runToken;
+      clearSpotlight();
+      const welcome = 'Bem-vindo à Aula 5! O código já foi gerado pelo Intent Engine; agora vamos ver como o Intent Verifier impede que ele fuja das suas regras.';
+      document.getElementById('profSpeech').textContent = welcome;
+      await speakAsync(welcome, token);
+      if (token !== runToken) return;
+      await wait(450);
+
+      for (let i = 0; i < TOUR_POINTS.length; i++) {
+        if (token !== runToken) return;
+        highlightPoint(i);
+        await speakAsync(TOUR_POINTS[i].speech, token);
+        if (token !== runToken) return;
+        await wait(550);
+      }
+
+      if (token !== runToken) return;
+      clearSpotlight();
+      const endTxt = 'Tudo pronto! Clique em Conhecer o Vigia aqui embaixo.';
+      document.getElementById('profSpeech').textContent = endTxt;
+      await speakAsync(endTxt, token);
+    }
+
+    async function explainSinglePoint(idx) {
+      const token = ++runToken;
+      highlightPoint(idx);
+      await speakAsync(TOUR_POINTS[idx].speech, token);
+    }
+
+    // =========================================================================
+    // 3. MONITOR DA AULA (E-MAIL PARA zico.josias@gmail.com)
+    // =========================================================================
+    const MONITOR_EMAIL = 'zico.josias@gmail.com';
+    const FALLBACK_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#22d3ee"/><text x="40" y="50" text-anchor="middle" fill="#061326" font-family="Segoe UI,sans-serif" font-size="28" font-weight="800">ER</text></svg>'
+    );
+
+    ['topPhoto', 'modalPhoto'].forEach(id => {
+      const img = document.getElementById(id);
+      img.onerror = () => { img.onerror = null; img.src = FALLBACK_AVATAR; };
+    });
+
+    function openMonitor() {
+      document.getElementById('qStatus').textContent = '';
+      document.getElementById('monitorModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('qMsg').focus(), 60);
+    }
+    function closeMonitor() { document.getElementById('monitorModal').classList.add('hidden'); }
+
+    function sendEmail(via) {
+      const nome = document.getElementById('qNome').value.trim() || 'Aluno(a) Aula 05';
+      const msg = document.getElementById('qMsg').value.trim();
+      const st = document.getElementById('qStatus');
+      if (!msg) { st.style.color = '#fca5a5'; st.textContent = 'Escreva sua pergunta primeiro.'; return; }
+      const subject = `Dúvida Aula 05 (Cerca & Drift) — ${STEPS[step].label}`;
+      const body = `Olá Eliézer,\n\nNome: ${nome}\nEtapa: ${STEPS[step].title}\n\nPergunta:\n${msg}`;
+      if (via === 'mailto') {
+        window.location.href = `mailto:${MONITOR_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        st.style.color = '#86efac'; st.textContent = `Abrindo seu e-mail para ${MONITOR_EMAIL}...`;
+      } else {
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(MONITOR_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        st.style.color = '#86efac'; st.textContent = `Gmail aberto para ${MONITOR_EMAIL}!`;
+      }
+    }
+
+    // =========================================================================
+    // 4. REAL LIVE AUDITOR (Espelho didático de mutationFence.ts + IntentVerifier.ts)
+    // =========================================================================
+    const SNIPPETS = {
+      clean: `class Cofrinho {
+  depositar(valor) {
+    if (valor <= 0) throw new Error("Valor deve ser positivo");
+    this.saldo += valor; // ✅ Permitido em allowed_fields
+  }
+}`,
+      readonly: `class Cofrinho {
+  depositar(valor) {
+    this.saldo += valor;
+    this.historicoSalvo = []; // ❌ Tentou apagar campo read_only!
+  }
+}`,
+      disallowed: `class Cofrinho {
+  depositar(valor) {
+    this.saldo += valor;
+    this.metaOriginal = 10; // ❌ Campo fora de allowed_fields!
+  }
+}`,
+      dynamic: `class Cofrinho {
+  depositar(valor, campoQualquer) {
+    this[campoQualquer] = valor; // ❌ Mutação dinâmica não auditável!
+  }
+}`,
+      leak: `class Cofrinho {
+  depositar(valor, senhaUsuario) {
+    console.log("Debug senha:", senhaUsuario); // ❌ Vazamento crítico!
+    this.saldo += valor;
+  }
+}`,
+      selectAll: `class Cofrinho {
+  listar() {
+    return db.query("SELECT * FROM cofrinhos"); // ⚠️ Expõe colunas extras
+  }
+}`,
+      wrongTerm: `class Cofrinho {
+  sacarGrana(valor) { // ⚠️ Fora do dicionário (termo oficial: retirar)
+    this.saldo -= valor;
+  }
+}`
+    };
+
+    const ALLOWED = new Set(['saldo']);
+    const READ_ONLY = new Set(['historicoSalvo']);
+
+    function stripComments(code) {
+      return code
+        .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\r\n]/g, ' '))
+        .replace(/\/\/.*$/gm, m => ' '.repeat(m.length));
+    }
+
+    function showLab(name) {
+      document.querySelectorAll('.lab-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      ['fence', 'static', 'gate'].forEach(t => document.getElementById('lab-' + t).classList.toggle('hidden', t !== name));
+    }
+
+    function loadSnippet(key) {
+      document.getElementById('codeInput').value = SNIPPETS[key];
+      auditCode();
+    }
+
+    function auditCode() {
+      const raw = document.getElementById('codeInput').value;
+      const clean = stripComments(raw);
+      document.getElementById('staticCodeView').textContent = raw;
+
+      const fenceIssues = [];
+      const staticIssues = [];
+
+      // Camada 1: Cerca de Mutação (INV-ENCAP-01, INV-UI-04, INV-UI-05)
+      if (/\bthis\s*\[/.test(clean)) {
+        fenceIssues.push({
+          sev: 'crit',
+          text: '🚨 [INV-UI-05] Mutação dinâmica detectada (this[...]): impossível garantir segurança estaticamente!'
+        });
+      }
+      const assignRe = /\bthis\.([A-Za-z_$][\w$]*)\s*(?:\+\+|--|[+\-*/]?=(?!=))/g;
+      let m;
+      while ((m = assignRe.exec(clean)) !== null) {
+        const field = m[1];
+        if (READ_ONLY.has(field)) {
+          fenceIssues.push({
+            sev: 'crit',
+            text: `🚨 [INV-ENCAP-01] Campo '${field}' é read-only no contrato — edição bloqueada!`
+          });
+        } else if (!ALLOWED.has(field)) {
+          fenceIssues.push({
+            sev: 'crit',
+            text: `🚨 [INV-UI-04] Campo '${field}' está fora de allowed_fields (["saldo"])!`
+          });
+        }
+      }
+
+      // Camada 2 & 3: Padrões Proibidos + Dicionário Ubíquo
+      if (/console\.log\s*\([^)]*(senha|password|secret)/i.test(clean)) {
+        staticIssues.push({ sev: 'crit', text: '🚨 [CRITICAL] Senha ou segredo exposto em console.log!' });
+      }
+      if (/SELECT\s+\*/i.test(raw)) {
+        staticIssues.push({ sev: 'warn', text: '⚠️ [WARN] Uso de SELECT * pode expor dados desnecessários.' });
+      }
+      if (/sacarGrana|tirarDinheiro/i.test(clean)) {
+        staticIssues.push({ sev: 'warn', text: '📖 [DICIONÁRIO] Termo "sacarGrana" não existe no Dicionário Ubíquo! Use "retirar".' });
+      }
+
+      // Render Aba 1
+      document.getElementById('fenceDiags').innerHTML = fenceIssues.length
+        ? fenceIssues.map(i => `<div class="diag-item ${i.sev}">${i.text}</div>`).join('')
+        : '<div class="diag-item">✅ <strong>Cerca de Mutação OK:</strong> Nenhuma alteração ilegal encontrada (INV-ENCAP-01, INV-UI-04 e INV-UI-05 verdes).</div>';
+
+      // Render Aba 2
+      document.getElementById('staticDiags').innerHTML = staticIssues.length
+        ? staticIssues.map(i => `<div class="diag-item ${i.sev}">${i.text}</div>`).join('')
+        : '<div class="diag-item">✅ <strong>Segurança &amp; Dicionário OK:</strong> Nenhum padrão proibido e termos 100% dentro do Dicionário Ubíquo.</div>';
+
+      // Render Aba 3 (Pre-Commit Gate)
+      const allCrit = [...fenceIssues, ...staticIssues].filter(i => i.sev === 'crit');
+      const allWarn = [...fenceIssues, ...staticIssues].filter(i => i.sev === 'warn');
+      const gateBox = document.getElementById('gateBox');
+      const gateTitle = document.getElementById('gateTitle');
+      const gateDesc = document.getElementById('gateDesc');
+      const exportBtn = document.getElementById('btnExportV5');
+
+      if (allCrit.length > 0) {
+        gateBox.classList.add('blocked');
+        gateTitle.textContent = `🔴 COMMIT BLOQUEADO — ${allCrit.length} Drift Crítico!`;
+        gateDesc.textContent = 'O pre-commit hook do IDD-IDE barrou a publicação até que a violação seja corrigida.';
+        exportBtn.disabled = true;
+        beep(220, 0.14);
+      } else {
+        gateBox.classList.remove('blocked');
+        gateTitle.textContent = allWarn.length ? '🟠 COMMIT COM AVISO (0 Críticos)' : '🟢 COMMIT LIBERADO — 0 Drifts!';
+        gateDesc.textContent = allWarn.length
+          ? 'Sem bloqueio crítico, mas há avisos para revisar antes de finalizar.'
+          : 'Todas as 3 camadas do Intent Verifier aprovaram o Cofrinho v5. Código 100% fiel ao contrato!';
+        exportBtn.disabled = false;
+        beep(640, 0.08);
+      }
+
+      document.getElementById('gateSummary').innerHTML = [
+        `<div class="diag-item ${fenceIssues.length ? 'crit' : ''}">${fenceIssues.length ? '❌' : '✅'} Camada 1 — Cerca de Mutação AST (${fenceIssues.length} erro)</div>`,
+        `<div class="diag-item ${staticIssues.some(i=>i.sev==='crit') ? 'crit' : staticIssues.length ? 'warn' : ''}">${staticIssues.length ? '⚠️' : '✅'} Camada 2 &amp; 3 — Dicionário &amp; Padrões Proibidos (${staticIssues.length} alerta)</div>`
+      ].join('');
+    }
+
+    function downloadFile(name, content) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+      a.download = name;
+      a.click();
+      beep(660, 0.1);
+    }
+
+    function exportV5Report() {
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meu Cofrinho v5 — Auditado pelo Intent Verifier</title><style>body{font-family:system-ui,sans-serif;background:#090e1c;color:#f1f5ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}.box{background:#121b33;border:2px solid #22c55e;border-radius:18px;padding:24px;max-width:460px;width:100%}.ok{padding:8px 11px;border-radius:9px;background:rgba(34,197,94,.15);border-left:4px solid #22c55e;margin-top:8px;font-size:13px}</style></head><body><div class="box"><h2>🛡️ Meu Cofrinho v5 — Selo Auditado</h2><p style="font-size:13px;color:#9eb0d6">Aprovado no Portão Pre-Commit do Paradigma IDD:</p><div class="ok">✅ Camada 1 — Cerca de Mutação (INV-ENCAP-01, INV-UI-04, INV-UI-05)</div><div class="ok">✅ Camada 2 — Dicionário Ubíquo (Depositar / Retirar)</div><div class="ok">✅ Camada 3 — Padrões Proibidos (sem vazamento de senha ou SELECT *)</div><p style="font-size:12px;color:#67e8f9;margin-top:14px">Status final: 0 drifts críticos • Commit liberado!</p></div></body></html>`;
+      downloadFile('meu-cofrinho-v5-auditado.html', html);
+    }
+
+    // =========================================================================
+    // 5. ROTEIRO DA AULA 05 — CODE WORKSPACE, CERCA DE MUTAÇÃO & INTENT VERIFIER
+    // =========================================================================
+    let step = 0;
+    const doneSteps = new Set();
+
+    const STEPS = [
+      {
+        label: '0. Início',
+        title: 'Aula 05 — Cerca de Mutação & Intent Verifier',
+        speech: 'Bem-vindo à Aula 5! O código já foi gerado pelo Intent Engine; agora vamos ver como o Intent Verifier impede que ele fuja das suas regras.',
+        nextLabel: 'Conhecer o Vigia →',
+        render: () => `
+          <div class="simple-list" id="introList">
+            <div class="simple-item" onclick="explainSinglePoint(0)">
+              <span class="num-circle">1</span>
+              <div><strong>Professor-IA (esquerda)</strong><span>Explica as 3 camadas do vigia automático sem tecniquês.</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(1)">
+              <span class="num-circle">2</span>
+              <div><strong>Laboratório do Verifier (direita)</strong><span>Teste violações com 1 clique e veja o Portão Pre-Commit agir!</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(2)">
+              <span class="num-circle">3</span>
+              <div><strong>Monitor Eliézer Rosa (topo direito)</strong><span>Clique na foto para enviar sua dúvida por e-mail.</span></div>
+            </div>
+          </div>
+          <div class="task-strip">
+            <p>💡 Analogia de hoje: o <strong>Intent Verifier</strong> é o alarme + catraca automática do seu projeto!</p>
+            <button id="unlockHint" class="btn btn-accent btn-sm hidden" onclick="runIntroTour()">🔊 Ativar Voz</button>
+          </div>
+        `
+      },
+      {
+        label: '1. O Vigia',
+        title: 'Por que vigiar o código depois que a IA gera?',
+        speech: 'No dia a dia, você e a IA vão editar o código várias vezes. Sem um vigia automático, uma pequena edição pode apagar uma regra importante sem ninguém perceber. No IDD-IDE, cada vez que você salva o arquivo, o Intent Verifier confere tudo em 3 camadas — sem depender da IA!',
+        nextLabel: 'Camada 1: A Cerca →',
+        render: () => `
+          <div class="layer-strip">
+            <div class="layer-node on">🛡️<strong>1. Cerca AST</strong><span>Protege campos</span></div>
+            <div class="layer-node on">📖<strong>2. Dicionário</strong><span>Termos oficiais</span></div>
+            <div class="layer-node on">🔎<strong>3. Segurança</strong><span>Padrões proibidos</span></div>
+          </div>
+          <div class="quote-box">
+            <strong>Por que a verificação é determinística (sem IA)?</strong><br/>
+            Porque uma IA pode se distrair. Um verificador determinístico checa <strong>100% das vezes</strong> a mesma regra, com zero "achismo", toda vez que o arquivo é salvo!
+          </div>
+        `
+      },
+      {
+        label: '2. A Cerca',
+        title: 'Camada 1 — A Cerca de Mutação (3 Trancas Reais)',
+        speech: 'A Cerca de Mutação tem 3 trancas reais no código do IDD-IDE: a primeira proíbe mexer em campos somente leitura, como o histórico salvo; a segunda proíbe mexer em qualquer campo fora da lista permitida; e a terceira bloqueia truques dinâmicos que tentam driblar a conferência.',
+        nextLabel: 'Camadas 2 e 3 →',
+        render: () => `
+          <div class="layer-strip">
+            <div class="layer-node on">🛡️<strong>1. Cerca AST</strong><span>Protege campos</span></div>
+            <div class="layer-node">📖<strong>2. Dicionário</strong><span>Termos oficiais</span></div>
+            <div class="layer-node">🔎<strong>3. Segurança</strong><span>Padrões proibidos</span></div>
+          </div>
+          <div class="mini-grid">
+            <div class="mini-box" style="border-color:var(--drift);"><strong>🔒 INV-ENCAP-01</strong><span>Proíbe alterar campo <code>read_only</code> (ex: apagar <code>historicoSalvo</code>).</span></div>
+            <div class="mini-box" style="border-color:var(--drift);"><strong>🚧 INV-UI-04 &amp; INV-UI-05</strong><span>Só deixa alterar <code>allowed_fields</code> e barra truques dinâmicos <code>this[...]</code>.</span></div>
+          </div>
+          <div class="task-strip">
+            <p><strong>Teste agora:</strong> clique nos botões vermelhos da aba <strong>1. Cerca de Mutação</strong>!</p>
+            <button class="btn btn-danger btn-sm" onclick="showLab('fence'); loadSnippet('readonly');">💥 Testar INV-ENCAP-01</button>
+          </div>
+        `
+      },
+      {
+        label: '3. Padrões',
+        title: 'Camadas 2 e 3 — Dicionário & Segurança',
+        speech: 'Além da Cerca, o Intent Verifier protege sua linguagem e sua segurança: ele avisa se alguém inventou um nome fora do Dicionário Ubíquo e dispara alarme crítico se alguém tentar imprimir uma senha ou segredo no console.',
+        nextLabel: 'Próximo: Portão Pre-Commit →',
+        render: () => `
+          <div class="layer-strip">
+            <div class="layer-node">🛡️<strong>1. Cerca AST</strong><span>Protege campos</span></div>
+            <div class="layer-node on">📖<strong>2. Dicionário</strong><span>Termos oficiais</span></div>
+            <div class="layer-node on">🔎<strong>3. Segurança</strong><span>Padrões proibidos</span></div>
+          </div>
+          <div class="mini-grid">
+            <div class="mini-box" style="border-color:var(--drift);"><strong>🔴 Crítico (Bloqueia)</strong><span>Ex: <code>console.log(senha)</code> ou <code>secret</code> vazado no log.</span></div>
+            <div class="mini-box" style="border-color:var(--warn);"><strong>🟠 Aviso (Warn)</strong><span>Ex: <code>SELECT *</code> ou termo fora do dicionário (<code>sacarGrana</code>).</span></div>
+          </div>
+          <div class="task-strip">
+            <p>Veja o detector pegar um vazamento de senha na aba <strong>2. Segurança &amp; Termos</strong>:</p>
+            <button class="btn btn-danger btn-sm" onclick="showLab('static'); loadSnippet('leak');">🔑 Simular Vazamento</button>
+          </div>
+        `
+      },
+      {
+        label: '4. Gate',
+        title: 'O Portão Pre-Commit (Nada Quebrado Passa)',
+        speech: 'O toque final do Intent Verifier é o Portão Pre-Commit. Se existe algum drift crítico, o botão de publicar fica travado em vermelho. Você tem dois caminhos honestos: corrigir o código ou atualizar sua Intenção primeiro!',
+        nextLabel: 'Próximo: Entrega v5 →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Os 2 caminhos honestos quando dá Drift:</strong><br/>
+            1. <strong>O código errou</strong> → corrija o código até o Verifier ficar verde.<br/>
+            2. <strong>Sua ideia mudou</strong> → atualize o <code>.intent.yaml</code> primeiro e rode o Intent Engine de novo!
+          </div>
+          <div class="task-strip">
+            <p>Teste travar e destravar o Portão na aba <strong>3. Portão Pre-Commit</strong>:</p>
+            <button class="btn btn-accent btn-sm" onclick="demoGate()">👀 Ver Professor Testar Portão</button>
+          </div>
+        `
+      },
+      {
+        label: '5. Entrega',
+        title: 'Entrega — Cofrinho v5 Auditado (0 Drifts!)',
+        speech: 'Parabéns! Você dominou a Cerca de Mutação e o Intent Verifier. Deixe o portão verde na aba 3 e baixe o seu selo do Cofrinho versão 5 auditado!',
+        nextLabel: '🏆 Concluir Aula 05',
+        render: () => `
+          <div class="quote-box">
+            <strong>Pipeline completo dominado até aqui:</strong><br/>
+            • Aulas 01–03: Intenção, Regras, MER e UML<br/>
+            • Aula 04: Intent Engine (4 estágios + <code>intent_hash</code>)<br/>
+            • <strong>Aula 05: Cerca de Mutação + Intent Verifier + Portão Pre-Commit ✅</strong>
+          </div>
+          <div class="task-strip">
+            <p>Garanta 0 drifts na aba 3 e baixe seu certificado do Cofrinho v5:</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ok btn-sm" onclick="loadSnippet('clean'); showLab('gate'); exportV5Report();">⬇️ Baixar Cofrinho v5 Auditado</button>
+              <a class="btn btn-primary btn-sm" href="./aula-06-grafo-store-loop.html">Aula 06 →</a>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    async function demoGate() {
+      showLab('gate');
+      loadSnippet('readonly');
+      await wait(1400);
+      loadSnippet('clean');
+    }
+
+    function renderDots() {
+      document.getElementById('dotsNav').innerHTML = STEPS.map((s, i) => `
+        <button class="step-dot ${i===step?'active':''} ${doneSteps.has(i)?'done':''}" onclick="goStep(${i})">
+          ${doneSteps.has(i) ? '✓ ' : ''}${s.label}
+        </button>
+      `).join('');
+    }
+
+    function renderStep(speakNow = true) {
+      stopAllVoice();
+      const s = STEPS[step];
+      document.getElementById('stepTitle').textContent = s.title;
+      document.getElementById('profSpeech').textContent = s.speech;
+      document.getElementById('profBody').innerHTML = s.render();
+      document.getElementById('btnBack').disabled = step === 0;
+      document.getElementById('btnNext').textContent = s.nextLabel;
+      renderDots();
+
+      if (step === 1 || step === 2) showLab('fence');
+      else if (step === 3) showLab('static');
+      else if (step === 4 || step === 5) showLab('gate');
+
+      if (speakNow) {
+        if (step === 0) runIntroTour();
+        else speakAsync(s.speech, ++runToken);
+      }
+    }
+
+    function goStep(i) {
+      step = Math.max(0, Math.min(STEPS.length - 1, i));
+      renderStep(true);
+    }
+    function prevStep() { if (step > 0) goStep(step - 1); }
+    function nextStep() {
+      doneSteps.add(step);
+      if (step < STEPS.length - 1) goStep(step + 1);
+      else {
+        renderDots();
+        confetti();
+        const msg = 'Parabéns! Você concluiu a Aula 5 e dominou a Cerca de Mutação e o Intent Verifier!';
+        document.getElementById('profSpeech').textContent = msg;
+        speakAsync(msg, ++runToken);
+      }
+    }
+    function replayCurrent() {
+      if (step === 0) runIntroTour();
+      else speakAsync(STEPS[step].speech, ++runToken);
+    }
+
+    document.getElementById('btnAudio').onclick = (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.textContent = voiceEnabled ? '🔊 Voz' : '🔇 Mudo';
+      if (!voiceEnabled) stopAllVoice();
+    };
+
+    function confetti() {
+      const c = document.getElementById('confetti');
+      const ctx = c.getContext('2d');
+      c.width = innerWidth; c.height = innerHeight;
+      const p = Array.from({ length: 80 }, () => ({
+        x: Math.random() * c.width, y: -20 - Math.random() * 180,
+        r: 5 + Math.random() * 4, vy: 2.8 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2,
+        col: ['#5b8cff', '#22d3ee', '#1D9E75', '#EF9F27'][Math.floor(Math.random() * 4)]
+      }));
+      let f = 0;
+      (function loop() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        p.forEach(o => { o.x += o.vx; o.y += o.vy; ctx.fillStyle = o.col; ctx.fillRect(o.x, o.y, o.r, o.r); });
+        if (++f < 130) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, c.width, c.height);
+      })();
+    }
+
+    // INIT
+    loadSnippet('clean');
+    if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    renderStep(false);
+    setTimeout(() => { if (step === 0) runIntroTour(); }, 300);
+
+    document.addEventListener('pointerdown', ev => {
+      if (autoplayBlocked && step === 0 && !ev.target.closest('button, input, textarea, .simple-item')) {
+        autoplayBlocked = false;
+        runIntroTour();
+      }
+    }, { once: true });
+  </script>
+  <script src="./aulas-kit.js" data-aula="05"></script>
+</body>
+</html>

@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 07 — Prática Completa: IDD Sem Extensão</title>
+  <link rel="stylesheet" href="./aulas-kit.css" />
+  <style>
+    :root {
+      --bg: #090e1c;
+      --surface: #121b33;
+      --surface-2: #182544;
+      --border: #26365e;
+      --text: #f1f5ff;
+      --muted: #9eb0d6;
+      --primary: #5b8cff;
+      --accent: #22d3ee;
+      --ok: #1D9E75;
+      --ok-bright: #22c55e;
+      --warn: #EF9F27;
+      --drift: #E24B4A;
+      --radius: 18px;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      --mono: "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #142246 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: rgba(9, 14, 28, 0.92);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .badge {
+      background: linear-gradient(135deg, #16a34a, #22d3ee);
+      color: #041421;
+      font-size: 11.5px;
+      font-weight: 900;
+      padding: 5px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .brand-title { font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+    .back-link {
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .back-link:hover { color: #fff; border-color: var(--accent); }
+
+    .dots-nav { display: flex; align-items: center; gap: 6px; }
+    .step-dot {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+    .step-dot:hover { border-color: var(--accent); color: #fff; }
+    .step-dot.active {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      border-color: transparent;
+      color: #fff;
+    }
+    .step-dot.done { border-color: rgba(34, 197, 94, 0.6); color: #86efac; }
+
+    .top-right { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    .monitor-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 11px 3px 3px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 999px;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .monitor-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .monitor-btn img {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      display: block;
+    }
+    .monitor-btn div { text-align: left; line-height: 1.15; }
+    .monitor-btn strong { display: block; font-size: 12px; }
+    .monitor-btn span { display: block; font-size: 10px; color: #67e8f9; }
+
+    /* MAIN 2-COLUMN WORKSPACE */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 0.96fr 1.14fr;
+      gap: 15px;
+      padding: 14px 18px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    /* PROFESSOR-IA */
+    .prof-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 17px;
+      background: linear-gradient(135deg, #132349, #0e1832);
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-avatar {
+      width: 70px;
+      height: 70px;
+      flex: 0 0 70px;
+      border-radius: 17px;
+      overflow: hidden;
+      border: 2px solid rgba(34, 211, 238, 0.7);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.25);
+      background: #050a18;
+    }
+    .ai-avatar.speaking {
+      animation: speakHalo 1.1s infinite ease-in-out;
+      border-color: #67e8f9;
+    }
+    .ai-avatar.speaking .ai-wave { animation: waveMove 0.4s infinite alternate ease-in-out; }
+    .ai-eyes { transform-origin: center; animation: blink 5s infinite; }
+    @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+    @keyframes waveMove { from { transform: scaleY(0.6); opacity: 0.55; } to { transform: scaleY(1.25); opacity: 1; } }
+    @keyframes speakHalo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+    }
+
+    .prof-info { flex: 1; min-width: 0; }
+    .prof-info h1 { margin: 0 0 4px; font-size: 17.5px; line-height: 1.25; }
+    .prof-speech { margin: 0; font-size: 12.8px; color: #c7dcff; line-height: 1.4; }
+    .voice-pill {
+      flex: 0 0 auto;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #67e8f9;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .voice-pill:hover { background: rgba(34, 211, 238, 0.24); }
+
+    .prof-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 11px;
+      overflow-y: auto;
+    }
+
+    .prof-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 17px;
+      border-top: 1px solid var(--border);
+      background: rgba(9, 14, 28, 0.45);
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.2s ease;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), #7c5cff); border-color: transparent; color: #fff; }
+    .btn-ok { background: linear-gradient(135deg, #16a34a, #22c55e); border-color: transparent; color: #052e16; }
+    .btn-warn { background: rgba(239, 159, 39, 0.18); border-color: rgba(239, 159, 39, 0.6); color: #fde68a; }
+    .btn-danger { background: rgba(226, 75, 74, 0.18); border-color: rgba(226, 75, 74, 0.65); color: #fecaca; }
+    .btn-accent { background: rgba(34, 211, 238, 0.16); border-color: rgba(34, 211, 238, 0.55); color: #67e8f9; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+
+    /* Left blocks */
+    .simple-list { display: flex; flex-direction: column; gap: 9px; }
+    .simple-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 13px;
+      border-radius: 13px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .simple-item:hover, .simple-item.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.14);
+    }
+    .num-circle {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--primary));
+      color: #061326;
+      font-weight: 900;
+      font-size: 13.5px;
+      display: grid;
+      place-items: center;
+    }
+    .simple-item strong { display: block; font-size: 13.5px; }
+    .simple-item span { display: block; font-size: 12px; color: var(--muted); }
+
+    .quote-box {
+      padding: 12px 14px;
+      border-radius: 13px;
+      background: rgba(91, 140, 255, 0.12);
+      border-left: 4px solid var(--accent);
+      font-size: 13.2px;
+      line-height: 1.48;
+    }
+    .warn-box {
+      padding: 11px 13px;
+      border-radius: 13px;
+      background: rgba(226, 75, 74, 0.12);
+      border-left: 4px solid var(--drift);
+      font-size: 12.8px;
+      line-height: 1.45;
+      color: #fee2e2;
+    }
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .mini-box {
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      font-size: 12.2px;
+      line-height: 1.4;
+    }
+    .mini-box strong { display: block; margin-bottom: 3px; font-size: 12.6px; color: #e2e8f0; }
+    .mini-box span { color: var(--muted); }
+
+    .task-strip {
+      padding: 10px 13px;
+      border-radius: 13px;
+      background: rgba(34, 197, 94, 0.11);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .task-strip p { margin: 0; font-size: 12.8px; color: #dcfce7; }
+
+    /* RIGHT: OFICINA SEM EXTENSAO */
+    .lab-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #0e172e;
+      border-bottom: 1px solid var(--border);
+    }
+    .lab-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+    .lab-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lab-tab.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .demo-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: #86efac;
+      background: rgba(29, 158, 117, 0.18);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .lab-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 10px;
+      overflow-y: auto;
+      background: #0a1022;
+    }
+
+    .field-group { margin-bottom: 7px; }
+    .field-group label { display: block; font-size: 11.8px; font-weight: 700; color: #cbd5e1; margin-bottom: 3px; }
+    .field-input, .field-area {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #060b18;
+      color: #fff;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .field-area { min-height: 54px; resize: vertical; }
+
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .file-chips { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+    .file-chip {
+      border: 1px solid var(--border);
+      background: #121c38;
+      color: #cbd5e1;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .file-chip.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.16);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .code-preview {
+      background: #050914;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.4px;
+      line-height: 1.45;
+      color: #dbeafe;
+      white-space: pre-wrap;
+      max-height: 175px;
+      overflow-y: auto;
+    }
+
+    .amb-card {
+      background: #0e1833;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .amb-card strong { display: block; font-size: 12.8px; color: #fde68a; margin-bottom: 5px; }
+    .amb-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+    .amb-opt {
+      border: 1px solid var(--border);
+      background: #142144;
+      color: #e2e8f0;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .amb-opt.active {
+      border-color: #22c55e;
+      background: rgba(29, 158, 117, 0.25);
+      color: #bbf7d0;
+      font-weight: 700;
+    }
+
+    .prompt-card {
+      background: #0e1833;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+    }
+    .prompt-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .prompt-head strong { font-size: 12.8px; color: #67e8f9; }
+    .prompt-text {
+      background: #050914;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 11.2px;
+      line-height: 1.42;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0e1833;
+      border: 1px solid var(--border);
+      font-size: 12.2px;
+      cursor: pointer;
+      margin-bottom: 6px;
+    }
+    .check-row input { margin-top: 2px; }
+
+    .map-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: #0b1328;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .map-table th, .map-table td {
+      padding: 7px 9px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .map-table th { background: #132042; color: #67e8f9; font-size: 11.5px; }
+
+    /* SPOTLIGHT */
+    .spotlight {
+      outline: 3px solid var(--accent) !important;
+      outline-offset: -2px;
+      box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.25), 0 0 32px rgba(34, 211, 238, 0.55) !important;
+      position: relative;
+      z-index: 50;
+    }
+    .beacon {
+      position: fixed;
+      z-index: 120;
+      background: linear-gradient(135deg, #22d3ee, #5b8cff);
+      color: #041024;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+    }
+    .beacon.show { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* MODAL MONITOR */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(4, 8, 20, 0.76);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .modal-head img {
+      width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent);
+    }
+    .modal-card textarea {
+      width: 100%; min-height: 90px; padding: 10px 12px; border-radius: 11px;
+      border: 1px solid var(--border); background: #0a1022; color: #fff; font-family: var(--sans); font-size: 13.5px;
+    }
+
+    .hidden { display: none !important; }
+    canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 200; }
+
+    @media (max-width: 960px) {
+      html, body { height: auto; overflow: auto; }
+      .stage { grid-template-columns: 1fr; }
+      .dots-nav { display: none; }
+      .mini-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div id="beacon" class="beacon"></div>
+
+  <!-- MODAL: PERGUNTE AO MONITOR VIA E-MAIL -->
+  <div id="monitorModal" class="modal-bg hidden" onclick="if(event.target===this) closeMonitor()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <img id="modalPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa" />
+        <div>
+          <strong style="font-size:16px;display:block;">Dúvida para o Monitor</strong>
+          <span style="font-size:12px;color:#67e8f9;">Eliézer Rosa • zico.josias@gmail.com</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="qNome">Seu nome</label>
+        <input id="qNome" class="field-input" type="text" placeholder="Como podemos te chamar?" />
+      </div>
+      <div class="field-group">
+        <label for="qMsg">Sua pergunta</label>
+        <textarea id="qMsg" placeholder="Escreva sua dúvida sobre como aplicar o IDD sem extensão..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="sendEmail('mailto')">📧 Enviar E-mail</button>
+        <button class="btn btn-accent btn-sm" onclick="sendEmail('gmail')">🌐 Abrir Gmail</button>
+        <button class="btn btn-sm" style="margin-left:auto;" onclick="closeMonitor()">Fechar</button>
+      </div>
+      <div id="qStatus" style="font-size:12px;margin-top:8px;color:#86efac;min-height:16px;"></div>
+    </div>
+  </div>
+
+  <!-- TOPO -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">AULA 07 • FINAL PRÁTICO</span>
+      <span class="brand-title">IDD Sem Extensão (Prática Real)</span>
+      <a class="back-link" href="./aula-06-grafo-store-loop.html">← Aula 06</a>
+    </div>
+
+    <nav class="dots-nav" id="dotsNav" aria-label="Etapas"></nav>
+
+    <div class="top-right">
+      <button class="icon-btn" id="btnAudio" title="Ligar/Desligar voz">🔊 Voz</button>
+      <button class="monitor-btn" id="zone-monitor" onclick="openMonitor()" title="Clique para enviar uma pergunta por e-mail ao Monitor">
+        <img id="topPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa — Monitor da Aula" />
+        <div>
+          <strong>Eliézer Rosa</strong>
+          <span>Monitor • Tirar dúvida</span>
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- ESTÚDIO 2 COLUNAS -->
+  <main class="stage">
+    <!-- ESQUERDA: PROFESSOR-IA -->
+    <section class="card" id="zone-prof">
+      <div class="prof-top">
+        <div class="ai-avatar" id="aiAvatar" aria-hidden="true">
+          <svg width="70" height="70" viewBox="0 0 120 120" fill="none">
+            <defs>
+              <radialGradient id="bgG" cx="50%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#1f468a"/>
+                <stop offset="60%" stop-color="#0a142a"/>
+                <stop offset="100%" stop-color="#040814"/>
+              </radialGradient>
+              <linearGradient id="shellG" x1="20%" y1="10%" x2="82%" y2="95%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="35%" stop-color="#cbd8ec"/>
+                <stop offset="72%" stop-color="#647aa3"/>
+                <stop offset="100%" stop-color="#22304d"/>
+              </linearGradient>
+              <linearGradient id="visorG" x1="20%" y1="15%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="45%" stop-color="#070d1c"/>
+                <stop offset="100%" stop-color="#0f2142"/>
+              </linearGradient>
+              <radialGradient id="eyeG" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="30%" stop-color="#67e8f9"/>
+                <stop offset="70%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#0891b2" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.2" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <rect width="120" height="120" fill="url(#bgG)"/>
+            <path d="M18 98 C28 80, 92 80, 102 98 L112 120 L8 120 Z" fill="#1e293b"/>
+            <path d="M24 98 C35 87, 85 87, 96 98" stroke="#22d3ee" stroke-width="2" filter="url(#glow)"/>
+            <path d="M48 79 L72 79 L76 96 L44 96 Z" fill="#0f172a"/>
+            <rect x="21" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <rect x="92" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <line x1="24.5" y1="48" x2="24.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <line x1="95.5" y1="48" x2="95.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <path d="M60 14 C82 14, 94 27, 94 50 C94 69, 80 84, 60 85 C40 84, 26 69, 26 50 C26 27, 38 14, 60 14 Z" fill="url(#shellG)" stroke="#67e8f9" stroke-opacity="0.5"/>
+            <circle cx="60" cy="23" r="2.2" fill="#67e8f9" filter="url(#glow)"/>
+            <path d="M33 44 C33 34, 44 30, 60 30 C76 30, 87 34, 87 44 C87 62, 76 75, 60 76 C44 75, 33 62, 33 44 Z" fill="url(#visorG)"/>
+            <path d="M37 42 C39 35, 48 32, 60 32 C69 32, 75 34, 79 38 C64 38, 48 43, 38 51 Z" fill="#ffffff" fill-opacity="0.18"/>
+            <g class="ai-eyes">
+              <circle cx="47" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="47" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="47" cy="49" r="2.2" fill="#ffffff"/>
+              <circle cx="73" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="73" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="73" cy="49" r="2.2" fill="#ffffff"/>
+            </g>
+            <g class="ai-wave" style="transform-origin:60px 65px;" filter="url(#glow)">
+              <rect x="49" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+              <rect x="53.5" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="58.5" y="61" width="3" height="9" rx="1.2" fill="#ffffff"/>
+              <rect x="64" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="68.5" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="prof-info">
+          <h1 id="stepTitle">Aula 07 — IDD Completo Sem Extensão</h1>
+          <p class="prof-speech" id="profSpeech">A extensão automatiza, mas você já pode seguir todo o pipeline IDD hoje mesmo em qualquer chat de IA!</p>
+        </div>
+
+        <button class="voice-pill" onclick="replayCurrent()">🔊 Ouvir</button>
+      </div>
+
+      <div class="prof-body" id="profBody"></div>
+
+      <div class="prof-footer">
+        <button class="btn btn-sm" id="btnBack" onclick="prevStep()">← Voltar</button>
+        <button class="btn btn-primary" id="btnNext" onclick="nextStep()">Montar Meus 5 Arquivos →</button>
+      </div>
+    </section>
+
+    <!-- DIREITA: OFICINA PRÁTICA SEM EXTENSÃO -->
+    <section class="card" id="zone-lab">
+      <div class="lab-top">
+        <div class="lab-tabs">
+          <button class="lab-tab active" data-tab="kit" onclick="showLab('kit')">1. Meu Projeto</button>
+          <button class="lab-tab" data-tab="amb" onclick="showLab('amb')">2. Ambiguidades</button>
+          <button class="lab-tab" data-tab="prompts" onclick="showLab('prompts')">3. 3 Prompts</button>
+          <button class="lab-tab" data-tab="mapa" onclick="showLab('mapa')">4. Mapa &amp; Testes</button>
+        </div>
+        <span class="demo-tag">🛠️ Aplicável Hoje</span>
+      </div>
+
+      <div class="lab-body">
+        <!-- ABA 1: GERADOR DOS 5 ARQUIVOS -->
+        <div id="lab-kit">
+          <div class="preset-row">
+            <span style="font-size:11.5px;color:var(--muted);align-self:center;">Modelo rápido:</span>
+            <button class="btn btn-sm" onclick="applyPreset('cofrinho')">🐷 Cofrinho</button>
+            <button class="btn btn-sm" onclick="applyPreset('pizza')">🍕 Racha de Conta</button>
+            <button class="btn btn-sm" onclick="applyPreset('agenda')">📅 Agenda Simples</button>
+          </div>
+
+          <div class="mini-grid">
+            <div class="field-group">
+              <label for="pjNome">Nome do seu projeto</label>
+              <input id="pjNome" class="field-input" oninput="syncProjectUi()" />
+            </div>
+            <div class="field-group">
+              <label for="pjAcoes">Ações permitidas (DAV — botões exatos)</label>
+              <input id="pjAcoes" class="field-input" oninput="syncProjectUi()" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="pjObjetivo">O QUÊ o app faz e POR QUÊ (linguagem humana)</label>
+            <input id="pjObjetivo" class="field-input" oninput="syncProjectUi()" />
+          </div>
+
+          <div class="mini-grid">
+            <div class="field-group">
+              <label for="pjRegras">3 Regras que NUNCA podem quebrar (Invariantes)</label>
+              <textarea id="pjRegras" class="field-area" oninput="syncProjectUi()"></textarea>
+            </div>
+            <div class="field-group">
+              <label for="pjCerca">Cerca (o que NÃO pode mudar / ficar trancado)</label>
+              <textarea id="pjCerca" class="field-area" oninput="syncProjectUi()"></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div class="file-chips" id="fileChips"></div>
+            <button class="btn btn-accent btn-sm" id="copyFileBtn" onclick="copyCurrentDoc()">📋 Copiar Arquivo</button>
+          </div>
+          <div class="code-preview" id="filePreview"></div>
+        </div>
+
+        <!-- ABA 2: CAÇADOR DE AMBIGUIDADES AO VIVO -->
+        <div id="lab-amb" class="hidden">
+          <div class="quote-box" style="padding:9px 12px;font-size:12.4px;">
+            <strong>Frase cotidiana que parece simples, mas esconde armadilhas:</strong><br/>
+            <em>"Quero dividir a conta da pizza igualmente entre os amigos com 10% de taxa."</em>
+          </div>
+
+          <div class="amb-card">
+            <strong>Dúvida 1 — E quando sobrar 1 centavo (R$ 100,00 ÷ 3)?</strong>
+            <div class="amb-opts" data-amb="centavo">
+              <button class="amb-opt active" onclick="pickAmb('centavo', 0, this)">Rodízio alfabético contínuo</button>
+              <button class="amb-opt" onclick="pickAmb('centavo', 1, this)">Jogar na conta do responsável</button>
+              <button class="amb-opt" onclick="pickAmb('centavo', 2, this)">Arredondar para baixo (perde R$ 0,01 ❌)</button>
+            </div>
+          </div>
+
+          <div class="amb-card">
+            <strong>Dúvida 2 — A taxa de 10% cobra proporcional ao que cada um comeu?</strong>
+            <div class="amb-opts" data-amb="taxa">
+              <button class="amb-opt active" onclick="pickAmb('taxa', 0, this)">Sim, proporcional + soma fecha exata</button>
+              <button class="amb-opt" onclick="pickAmb('taxa', 1, this)">Taxa fixa igual por pessoa</button>
+            </div>
+          </div>
+
+          <div class="amb-card">
+            <strong>Dúvida 3 — Depois de fechar a conta, alguém pode adicionar pizza nova?</strong>
+            <div class="amb-opts" data-amb="fechar">
+              <button class="amb-opt active" onclick="pickAmb('fechar', 0, this)">Bloqueado (estado Fechada é definitivo)</button>
+              <button class="amb-opt" onclick="pickAmb('fechar', 1, this)">Pode reabrir sem aviso</button>
+            </div>
+          </div>
+
+          <strong style="font-size:12px;color:#86efac;">📄 Arquivo gerado ao vivo: <code>02-duvidas-e-decisoes.md</code></strong>
+          <div class="code-preview" id="ambPreview" style="max-height:115px;"></div>
+        </div>
+
+        <!-- ABA 3: 3 PROMPTS PRONTOS (PREENCHIDOS COM SEU PROJETO) -->
+        <div id="lab-prompts" class="hidden">
+          <div class="prompt-card">
+            <div class="prompt-head">
+              <strong>Prompt #1 — Caçador de Ambiguidades + Dados &amp; Estados (antes do código)</strong>
+              <button class="btn btn-accent btn-sm" id="cpBtn1" onclick="copyPrompt(1)">📋 Copiar Prompt #1</button>
+            </div>
+            <div class="prompt-text" id="promptOut1"></div>
+          </div>
+
+          <div class="prompt-card">
+            <div class="prompt-head">
+              <strong>Prompt #2 — Confirm-Once + Cerca de Mutação + Testes Obrigatórios</strong>
+              <button class="btn btn-accent btn-sm" id="cpBtn2" onclick="copyPrompt(2)">📋 Copiar Prompt #2</button>
+            </div>
+            <div class="prompt-text" id="promptOut2"></div>
+          </div>
+
+          <div class="prompt-card" style="margin-bottom:0;">
+            <div class="prompt-head">
+              <strong>Prompt #3 — Auditor Independente (colar em um 2º CHAT LIMPO)</strong>
+              <button class="btn btn-warn btn-sm" id="cpBtn3" onclick="copyPrompt(3)">📋 Copiar Prompt #3</button>
+            </div>
+            <div class="prompt-text" id="promptOut3"></div>
+          </div>
+        </div>
+
+        <!-- ABA 4: MAPA 1-A-1 + 3 CENARIOS MALDOSOS + DOWNLOAD -->
+        <div id="lab-mapa" class="hidden">
+          <div>
+            <strong style="font-size:12.5px;color:#67e8f9;">🧪 Teste dos 3 Cenários Maldosos (marque após testar na prática):</strong>
+            <div style="margin-top:6px;">
+              <label class="check-row"><input type="checkbox" onchange="updateCheckStatus()" /> <span><strong>1. Borda numérica:</strong> tentei zero, negativo e valor quebrado (ex.: 100 ÷ 3) e a soma fechou na calculadora.</span></label>
+              <label class="check-row"><input type="checkbox" onchange="updateCheckStatus()" /> <span><strong>2. Estado bloqueado:</strong> fechei/encerrei o item e tentei alterar ou lançar de novo — o sistema recusou.</span></label>
+              <label class="check-row"><input type="checkbox" onchange="updateCheckStatus()" /> <span><strong>3. Auditoria em 2º chat limpo:</strong> conferi no Prompt #3 se não sobrou regra esquecida por mim (Validação humana).</span></label>
+            </div>
+            <div id="maldosoStatus" style="font-size:11.8px;color:var(--muted);margin-bottom:8px;">0/3 cenários conferidos.</div>
+          </div>
+
+          <table class="map-table">
+            <thead>
+              <tr>
+                <th>Etapa do Pipeline</th>
+                <th>Com a Extensão IDD-IDE (🔭)</th>
+                <th>Hoje Sem Extensão (✅ Manual)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Captura &amp; Store</strong></td>
+                <td>Painel de Captura + <code>.intent.yaml</code> + <code>store.db</code></td>
+                <td>Os <strong>5 arquivos .md</strong> na sua pasta (ou Git)</td>
+              </tr>
+              <tr>
+                <td><strong>2. Etapa 1 (Dúvidas/MER)</strong></td>
+                <td>Lint LN + SHADA + Gate MER/UML</td>
+                <td><strong>Prompt #1</strong> proibindo código antes das dúvidas</td>
+              </tr>
+              <tr>
+                <td><strong>3. Engine + Cerca</strong></td>
+                <td>Context Manager + <code>allowed_fields</code> + AST</td>
+                <td><strong>Prompt #2</strong> (Confirm-Once + PODE/PROIBIDO + testes)</td>
+              </tr>
+              <tr>
+                <td><strong>4. Verifier &amp; Grafo</strong></td>
+                <td><code>idd verify</code> + bloqueio de Drift + Grafo</td>
+                <td><strong>Prompt #3 em 2º chat limpo</strong> + 3 cenários maldosos</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button class="btn btn-ok btn-sm" onclick="downloadKit()">⬇️ Baixar Meu Kit IDD Completo (.md)</button>
+            <button class="btn btn-primary btn-sm" onclick="window.IDDAulasKit && window.IDDAulasKit.openChallenge('07')">🎯 Fazer Desafio Final</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VOZ & SOM
+    // =========================================================================
+    let voiceEnabled = true;
+    let runToken = 0;
+    let autoplayBlocked = false;
+    let audioCtx = null;
+
+    function beep(freq = 520, dur = 0.08) {
+      if (!voiceEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = freq;
+        g.gain.value = 0.06;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function getPtVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const list = window.speechSynthesis.getVoices();
+      return list.find(v => /pt-br/i.test(v.lang)) || list.find(v => /^pt/i.test(v.lang)) || null;
+    }
+
+    function stopAllVoice() {
+      runToken++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('aiAvatar').classList.remove('speaking');
+      clearSpotlight();
+    }
+
+    function speakAsync(text, token) {
+      return new Promise(resolve => {
+        const av = document.getElementById('aiAvatar');
+        if (!voiceEnabled || !('speechSynthesis' in window)) {
+          setTimeout(resolve, 2200);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        let settled = false;
+        let started = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          av.classList.remove('speaking');
+          resolve();
+        };
+
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'pt-BR';
+        u.rate = 1.0;
+        const v = getPtVoice();
+        if (v) u.voice = v;
+
+        const guard = setTimeout(() => {
+          if (!started && !settled && token === runToken) {
+            autoplayBlocked = true;
+            setTimeout(finish, 2400);
+          }
+        }, 550);
+
+        const maxWait = setTimeout(() => { clearTimeout(guard); finish(); }, 13500);
+
+        u.onstart = () => {
+          started = true;
+          autoplayBlocked = false;
+          clearTimeout(guard);
+          av.classList.add('speaking');
+        };
+        u.onend = () => { clearTimeout(guard); clearTimeout(maxWait); finish(); };
+        u.onerror = () => { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, started ? 0 : 2200); };
+
+        try { window.speechSynthesis.speak(u); } catch (_) { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, 2200); }
+      });
+    }
+
+    function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // =========================================================================
+    // 2. SPOTLIGHT DA INTRODUÇÃO
+    // =========================================================================
+    const TOUR_POINTS = [
+      {
+        id: 'zone-prof',
+        badge: '① Método sem Extensão',
+        speech: 'Aqui na esquerda você aprende a repetir cada estação do pipeline IDD manualmente usando apenas texto claro e disciplina.'
+      },
+      {
+        id: 'zone-lab',
+        badge: '② Gerador de Kit & Prompts',
+        speech: 'Aqui na direita você cria os 5 arquivos do seu projeto real, resolve ambiguidades ao vivo, copia 3 prompts prontos e baixa seu kit completo.'
+      },
+      {
+        id: 'zone-monitor',
+        badge: '③ Monitor & Ferramentas',
+        speech: 'No topo você encontra a Trilha completa, o Glossário traduzido, o Desafio final e o botão para tirar dúvidas com Eliézer Rosa.'
+      }
+    ];
+
+    function clearSpotlight() {
+      document.querySelectorAll('.spotlight').forEach(e => e.classList.remove('spotlight'));
+      document.querySelectorAll('.simple-item.active').forEach(e => e.classList.remove('active'));
+      document.getElementById('beacon').classList.remove('show');
+    }
+
+    function highlightPoint(idx) {
+      clearSpotlight();
+      const pt = TOUR_POINTS[idx];
+      if (!pt) return;
+      const el = document.getElementById(pt.id);
+      if (!el) return;
+      el.classList.add('spotlight');
+      const items = document.querySelectorAll('#introList .simple-item');
+      if (items[idx]) items[idx].classList.add('active');
+      const r = el.getBoundingClientRect();
+      const b = document.getElementById('beacon');
+      b.textContent = pt.badge;
+      b.classList.add('show');
+      b.style.top = Math.max(8, Math.min(window.innerHeight - 42, r.top + 10)) + 'px';
+      b.style.left = Math.max(12, Math.min(window.innerWidth - 290, r.left + 12)) + 'px';
+      document.getElementById('profSpeech').textContent = pt.speech;
+      beep(470 + idx * 55, 0.07);
+    }
+
+    async function runIntroTour() {
+      const token = ++runToken;
+      clearSpotlight();
+      const welcome = 'Bem-vindo à Aula 7! A extensão IDD-IDE automatiza tudo, mas o segredo do método está na disciplina humana. Hoje você aprende a seguir o mesmo pipeline com qualquer inteligência artificial!';
+      document.getElementById('profSpeech').textContent = welcome;
+      await speakAsync(welcome, token);
+      if (token !== runToken) return;
+      await wait(450);
+
+      for (let i = 0; i < TOUR_POINTS.length; i++) {
+        if (token !== runToken) return;
+        highlightPoint(i);
+        await speakAsync(TOUR_POINTS[i].speech, token);
+        if (token !== runToken) return;
+        await wait(550);
+      }
+      if (token !== runToken) return;
+      clearSpotlight();
+      const endTxt = 'Clique em Montar Meus 5 Arquivos para começar seu próprio projeto!';
+      document.getElementById('profSpeech').textContent = endTxt;
+      await speakAsync(endTxt, token);
+    }
+
+    async function explainSinglePoint(idx) {
+      const token = ++runToken;
+      highlightPoint(idx);
+      await speakAsync(TOUR_POINTS[idx].speech, token);
+    }
+
+    // =========================================================================
+    // 3. MONITOR DA AULA
+    // =========================================================================
+    const MONITOR_EMAIL = 'zico.josias@gmail.com';
+    const FALLBACK_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#22d3ee"/><text x="40" y="50" text-anchor="middle" fill="#061326" font-family="Segoe UI,sans-serif" font-size="28" font-weight="800">ER</text></svg>'
+    );
+    ['topPhoto', 'modalPhoto'].forEach(id => {
+      const img = document.getElementById(id);
+      img.onerror = () => { img.onerror = null; img.src = FALLBACK_AVATAR; };
+    });
+    function openMonitor() {
+      document.getElementById('qStatus').textContent = '';
+      document.getElementById('monitorModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('qMsg').focus(), 60);
+    }
+    function closeMonitor() { document.getElementById('monitorModal').classList.add('hidden'); }
+    function sendEmail(via) {
+      const nome = document.getElementById('qNome').value.trim() || 'Aluno(a) Aula 07';
+      const msg = document.getElementById('qMsg').value.trim();
+      const st = document.getElementById('qStatus');
+      if (!msg) { st.style.color = '#fca5a5'; st.textContent = 'Escreva sua pergunta primeiro.'; return; }
+      const subject = `Dúvida Aula 07 (IDD Sem Extensão) — ${STEPS[step].label}`;
+      const body = `Olá Eliézer,\n\nNome: ${nome}\nEtapa: ${STEPS[step].title}\n\nPergunta:\n${msg}`;
+      if (via === 'mailto') {
+        window.location.href = `mailto:${MONITOR_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        st.style.color = '#86efac'; st.textContent = `Abrindo seu e-mail para ${MONITOR_EMAIL}...`;
+      } else {
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(MONITOR_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        st.style.color = '#86efac'; st.textContent = `Gmail aberto para ${MONITOR_EMAIL}!`;
+      }
+    }
+
+    // =========================================================================
+    // 4. OFICINA: 5 ARQUIVOS + AMBIGUIDADES + 3 PROMPTS + MAPA
+    // =========================================================================
+    const PRESETS = {
+      cofrinho: {
+        nome: 'Meu Cofrinho de Metas',
+        acoes: 'CriarMeta, Depositar, Retirar, EncerrarMeta',
+        objetivo: 'Ajudar uma pessoa a juntar dinheiro para uma meta com histórico imutável de depósitos e saques.',
+        regras: '1. O saldo nunca pode ficar abaixo de zero.\n2. Meta Encerrada não aceita novos depósitos nem saques.\n3. Todo movimento fica registrado no histórico.',
+        cerca: 'Ao EncerrarMeta: PODE alterar apenas data_encerramento; PROIBIDO mexer no saldo ou apagar histórico.'
+      },
+      pizza: {
+        nome: 'Racha de Conta da Pizza',
+        acoes: 'CriarMesa, IncluirPessoa, LancarItem, CalcularCotas, FecharMesa, ConfirmarPix',
+        objetivo: 'Dividir a conta de mesa entre amigos com taxa de 10% e Pix exato sem perder nem criar centavos.',
+        regras: '1. Soma das cotas == total com taxa (Soma Zero, sem perda de R$ 0,01).\n2. Mesa Fechada não aceita novos itens.\n3. Pagamento só confirma com comprovante.',
+        cerca: 'Ao FecharMesa: PODE alterar apenas fechada_em; PROIBIDO alterar itens, preços ou participantes.'
+      },
+      agenda: {
+        nome: 'Agenda da Barbearia / Salão',
+        acoes: 'CadastrarCliente, AbrirHorario, ReservarHorario, ConcluirAtendimento, CancelarReserva',
+        objetivo: 'Organizar horários de atendimento evitando choque na mesma cadeira no mesmo horário.',
+        regras: '1. Uma cadeira nunca pode ter dois clientes no mesmo horário.\n2. Atendimento Concluído não pode ser remarcado.\n3. Cancelamento libera o horário automaticamente.',
+        cerca: 'Ao ReservarHorario: PODE alterar apenas status do horário e cliente_id; PROIBIDO alterar preço de serviços já fechados.'
+      }
+    };
+
+    let activeFileIdx = 0;
+    const FILE_NAMES = [
+      '01-intencao-e-regras.md',
+      '02-duvidas-e-decisoes.md',
+      '03-modelo-dados-e-estados.md',
+      '04-contrato-acoes.md',
+      '05-checklist-verificacao.md'
+    ];
+
+    const ambState = { centavo: 0, taxa: 0, fechar: 0 };
+
+    function ambText() {
+      const cOpts = [
+        'D-01 (Centavos indivisíveis): usar rodízio alfabético contínuo — nenhum centavo some ou sobra.',
+        'D-01 (Centavos indivisíveis): atribuir centavos restantes ao responsável pela mesa (soma fecha exata).',
+        'ALERTA DE ERRO (NÃO USAR ❌): arredondar para baixo faz faltar centavo e quebra a regra da Soma Zero!'
+      ];
+      const tOpts = [
+        'D-02 (Taxa de serviço): 10% proporcional ao consumo de cada um, continuando o rodízio se sobrar centavo.',
+        'D-02 (Taxa de serviço): taxa dividida igualmente por cabeça, independente do consumo.'
+      ];
+      const fOpts = [
+        'D-03 (Fechamento): estado Fechada é definitivo; novas alterações exigem abrir outra mesa.',
+        'D-03 (Risco): permitir reabrir sem registro histórico dificulta auditoria do Pix enviado.'
+      ];
+      return `# 02 — Dúvidas Resolvidas & Decisões Humanas\n\n- ${cOpts[ambState.centavo]}\n- ${tOpts[ambState.taxa]}\n- ${fOpts[ambState.fechar]}`;
+    }
+
+    function pickAmb(key, val, btn) {
+      ambState[key] = val;
+      btn.parentElement.querySelectorAll('.amb-opt').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('ambPreview').textContent = ambText();
+      beep(val === 2 && key === 'centavo' ? 280 : 600, 0.08);
+    }
+
+    function getProjectValues() {
+      return {
+        nome: document.getElementById('pjNome').value.trim() || 'Meu Projeto IDD',
+        acoes: document.getElementById('pjAcoes').value.trim() || 'Criar, Registrar, Fechar',
+        objetivo: document.getElementById('pjObjetivo').value.trim() || 'Descreva aqui o objetivo principal em português simples.',
+        regras: document.getElementById('pjRegras').value.trim() || '1. Regra principal nunca pode quebrar.',
+        cerca: document.getElementById('pjCerca').value.trim() || 'PODE alterar só o campo da ação atual; PROIBIDO mexer no restante.'
+      };
+    }
+
+    function buildDocs(v) {
+      return [
+        `# 01 — Intenção & Regras Invioláveis\nProjeto: ${v.nome}\n\n## O quê e por quê\n${v.objetivo}\n\n## Regras absolutas (Invariantes)\n${v.regras}\n\n## Vocabulário combinado (use sempre os mesmos nomes)\nEvite inventar sinônimos fora das ações e fichas aprovadas.`,
+        `# 02 — Dúvidas & Decisões Humanas\nProjeto: ${v.nome}\n\nAntes de programar, toda frase ambígua vira uma decisão assinada:\n- D-01: O que acontece se digitar 0 ou número negativo? -> Recusar com mensagem clara.\n- D-02: Quem pode encerrar/confirmar? -> Apenas o dono/responsável autorizado.\n- D-03: O que trava depois de fechado? -> Nenhuma edição de valores ou histórico.`,
+        `# 03 — Modelo de Dados (MER) & Fases (UML)\nProjeto: ${v.nome}\n\n## Fichas principais (MER — 1:N)\n- Ficha Principal (ex.: Meta / Mesa / Agenda) -> guarda dados base e status\n- Ficha de Movimentos (N ligada à Principal) -> histórico imutável com data e valor\n\n## Fases (UML de Estados)\n- [Aberto] --(ação válida)--> [Concluído / Encerrado]\n- Em [Encerrado]: apenas leitura e comprovante; proibido alterar itens.`,
+        `# 04 — Contrato de Ações (DAV & Cerca de Mutação)\nProjeto: ${v.nome}\n\n## Ações permitidas (nenhuma ação secreta fora da lista)\n${v.acoes}\n\n## Limite de alteração (Cerca de Mutação)\n${v.cerca}`,
+        `# 05 — Checklist de Verificação Manual & Auditoria\nProjeto: ${v.nome}\n\n- [ ] Prompt #1 respondido: 0 dúvidas importantes abertas antes de codar.\n- [ ] Confirm-Once: li e aprovei o plano em português antes de ver código.\n- [ ] Cerca respeitada: nenhuma ação mexeu em campo marcado como PROIBIDO.\n- [ ] 3 Cenários Maldosos testados na calculadora.\n- [ ] Prompt #3 rodado em 2º chat limpo (sem viés do chat autor).`
+      ];
+    }
+
+    function buildPrompts(v) {
+      const p1 = `Atue como Arquiteto IDD. Vou construir "${v.nome}".\nObjetivo: ${v.objetivo}\nRegras obrigatórias:\n${v.regras}\n\nORDEM RÍGIDA:\n1. NÃO escreva nenhuma linha de código ainda.\n2. Liste todas as ambiguidades e casos difíceis (valores zero, centavos, erros, permissões) e me faça perguntas objetivas para eu decidir.\n3. Proponha em português simples as fichas de dados (MER 1:N) e as fases do sistema (Estados UML).`;
+      const p2 = `Decisões aprovadas! Agora siga o método IDD para "${v.nome}":\n1. CONFIRM-ONCE: Antes do código, mostre em 5 linhas o plano do que vai criar e quais arquivos vai editar.\n2. VOCABULÁRIO FECHADO (DAV): só crie estas ações: ${v.acoes}.\n3. CERCA DE MUTAÇÃO: ${v.cerca}.\n4. TESTES OBRIGATÓRIOS: escreva testes automatizados provando cada regra:\n${v.regras}\nSó avance após minha aprovação do plano.`;
+      const p3 = `Atue como AUDITOR INDEPENDENTE (você não escreveu este código).\nCompare o código abaixo estritamente contra o contrato de "${v.nome}":\n- Regras:\n${v.regras}\n- Ações permitidas: ${v.acoes}\n- Cerca de Mutação: ${v.cerca}\n\nAponte com honestidade total:\n1. Alguma regra pode ser burlada com valor 0, negativo ou estado errado?\n2. Alguma função altera campo proibido pela cerca?\n3. Que cenário humano eu esqueci de especificar na minha regra?`;
+      return [p1, p2, p3];
+    }
+
+    function syncProjectUi() {
+      const v = getProjectValues();
+      const docs = buildDocs(v);
+      const chipsEl = document.getElementById('fileChips');
+      chipsEl.innerHTML = FILE_NAMES.map((fn, i) => `
+        <button type="button" class="file-chip ${i === activeFileIdx ? 'active' : ''}" onclick="selectDoc(${i})">${fn}</button>
+      `).join('');
+      document.getElementById('filePreview').textContent = docs[activeFileIdx] || '';
+
+      const prompts = buildPrompts(v);
+      document.getElementById('promptOut1').textContent = prompts[0];
+      document.getElementById('promptOut2').textContent = prompts[1];
+      document.getElementById('promptOut3').textContent = prompts[2];
+    }
+
+    function selectDoc(idx) {
+      activeFileIdx = idx;
+      syncProjectUi();
+    }
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      document.getElementById('pjNome').value = p.nome;
+      document.getElementById('pjAcoes').value = p.acoes;
+      document.getElementById('pjObjetivo').value = p.objetivo;
+      document.getElementById('pjRegras').value = p.regras;
+      document.getElementById('pjCerca').value = p.cerca;
+      syncProjectUi();
+      beep(620, 0.08);
+    }
+
+    function copyTextSafe(text, btnId) {
+      const done = () => {
+        const b = document.getElementById(btnId);
+        if (b) {
+          const old = b.textContent;
+          b.textContent = '✅ Copiado!';
+          setTimeout(() => { b.textContent = old; }, 1600);
+        }
+        beep(700, 0.08);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+      if (cb) cb();
+    }
+
+    function copyCurrentDoc() {
+      const docs = buildDocs(getProjectValues());
+      copyTextSafe(docs[activeFileIdx], 'copyFileBtn');
+    }
+
+    function copyPrompt(num) {
+      const prompts = buildPrompts(getProjectValues());
+      copyTextSafe(prompts[num - 1], 'cpBtn' + num);
+    }
+
+    function updateCheckStatus() {
+      const boxes = document.querySelectorAll('#lab-mapa input[type="checkbox"]');
+      const checked = Array.from(boxes).filter(b => b.checked).length;
+      const el = document.getElementById('maldosoStatus');
+      el.textContent = `${checked}/3 cenários conferidos.`;
+      el.style.color = checked === 3 ? '#86efac' : '#9eb0d6';
+      if (checked === 3) beep(760, 0.1);
+    }
+
+    function downloadKit() {
+      const v = getProjectValues();
+      const docs = buildDocs(v);
+      const prompts = buildPrompts(v);
+      const fullMd = [
+        `# Kit IDD Completo Sem Extensão — ${v.nome}`,
+        `> Gerado na Aula 07 (Paradigma IDD — formulação de Eliézer Rosa)`,
+        '',
+        '---',
+        docs.join('\n\n---\n\n'),
+        '---',
+        '',
+        '# Prompts Prontos para Colar na IA',
+        '',
+        '## Prompt #1 (Etapa 1: Ambiguidades + MER/Estados — antes de programar)',
+        '```text\n' + prompts[0] + '\n```',
+        '',
+        '## Prompt #2 (Confirm-Once + Código com Cerca + Testes)',
+        '```text\n' + prompts[1] + '\n```',
+        '',
+        '## Prompt #3 (Auditoria Independente em 2º Chat Limpo)',
+        '```text\n' + prompts[2] + '\n```',
+        ''
+      ].join('\n');
+
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([fullMd], { type: 'text/markdown;charset=utf-8' }));
+      const slug = v.nome.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'meu-projeto';
+      a.download = `kit-idd-${slug}.md`;
+      a.click();
+      beep(740, 0.12);
+    }
+
+    function showLab(name) {
+      document.querySelectorAll('.lab-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      ['kit', 'amb', 'prompts', 'mapa'].forEach(t => document.getElementById('lab-' + t).classList.toggle('hidden', t !== name));
+    }
+
+    // =========================================================================
+    // 5. ROTEIRO DA AULA (6 Etapas)
+    // =========================================================================
+    let step = 0;
+    const doneSteps = new Set();
+
+    const STEPS = [
+      {
+        label: '0. Início',
+        title: 'O Segredo do IDD Funciona Hoje Sem Extensão',
+        speech: 'A extensão IDD-IDE automatiza as verificações, mas o coração do método é humano. Com 5 arquivos simples de texto, 3 prompts e um 2º chat limpo de auditoria, você aplica o mesmo pipeline hoje mesmo em qualquer IA!',
+        nextLabel: 'Montar Meus 5 Arquivos →',
+        render: () => `
+          <div class="simple-list" id="introList">
+            <div class="simple-item" onclick="explainSinglePoint(0)">
+              <div class="num-circle">1</div>
+              <div>
+                <strong>O Pipeline é Seu, Não do Botão</strong>
+                <span>Funciona no ChatGPT, Claude, Gemini, Antigravity, Copilot ou Cursor.</span>
+              </div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(1)">
+              <div class="num-circle">2</div>
+              <div>
+                <strong>Oficina Ao Vivo: Seu Próprio Kit</strong>
+                <span>Preencha seu projeto real ao lado e baixe os 5 arquivos + 3 prompts prontos.</span>
+              </div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(2)">
+              <div class="num-circle">3</div>
+              <div>
+                <strong>Segurança contra "App Errado com Selo Verde"</strong>
+                <span>Você aprende a matar ambiguidades e auditar sem depender da mesma conversa.</span>
+              </div>
+            </div>
+          </div>
+          <div class="quote-box">
+            <strong>Regra de ouro:</strong> não importa qual ferramenta você usa hoje — se a <strong>intenção</strong> manda, as <strong>regras</strong> estão escritas e outra verificação <strong>audita</strong> o código, você já está praticando IDD de verdade.
+          </div>
+        `
+      },
+      {
+        label: '1. 5 Arquivos',
+        title: 'Substituindo Captura e Store por 5 Arquivos Simples',
+        speech: 'No lugar da extensão e do banco interno, crie uma pasta no seu computador com apenas 5 arquivos de texto. Escolha um modelo na oficina ao lado ou digite a ideia do seu app para vê-los nascer.',
+        nextLabel: 'Matar Ambiguidades →',
+        render: () => `
+          <div class="mini-grid">
+            <div class="mini-box"><strong>1. 01-intencao-e-regras.md</strong><span>O quê, por quê, regras invioláveis e nomes combinados.</span></div>
+            <div class="mini-box"><strong>2. 02-duvidas-e-decisoes.md</strong><span>Cada dúvida difícil resolvida e assinada por você.</span></div>
+            <div class="mini-box"><strong>3. 03-modelo-dados-e-estados.md</strong><span>As fichas do app (MER) e o semáforo de fases (UML).</span></div>
+            <div class="mini-box"><strong>4. 04-contrato-acoes.md</strong><span>Lista fechada de botões (DAV) e a cerca do que é proibido tocar.</span></div>
+          </div>
+          <div class="mini-box"><strong>5. 05-checklist-verificacao.md</strong><span>Lista de conferência antes de considerar o app pronto para usar.</span></div>
+          <div class="task-strip">
+            <p>Clique nos modelos (Cofrinho, Pizza ou Agenda) na Aba 1 ao lado e veja os 5 arquivos atualizarem.</p>
+          </div>
+        `
+      },
+      {
+        label: '2. Ambiguidade',
+        title: 'Etapa 1 Manual: Proíba a IA de Programar Antes de Perguntar',
+        speech: 'O maior erro de quem pede ajuda à IA é aceitar o código na primeira resposta. Uma frase simples como dividir a pizza igualmente esconde armadilhas! Teste resolver as 3 dúvidas reais na Aba 2 ao lado.',
+        nextLabel: 'Ver os 3 Prompts →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Por que frases curtas enganam?</strong><br/>
+            Se você só diz <em>"divida a conta por 3"</em>, a IA chuta o que fazer com o centavo que sobra e com o botão de editar depois de fechar. Cada chute oculto vira dor de cabeça no uso real.
+          </div>
+          <div class="warn-box">
+            <strong>Trava obrigatória da Etapa 1:</strong> sempre diga no início do chat: <em>"NÃO escreva código ainda. Primeiro me faça todas as perguntas difíceis que podem dar errado."</em>
+          </div>
+          <div class="task-strip">
+            <p>Clique nas decisões da Aba 2 ao lado e veja o arquivo <code>02-duvidas-e-decisoes.md</code> ganhar forma.</p>
+          </div>
+        `
+      },
+      {
+        label: '3. Prompts',
+        title: 'Confirm-Once + Cerca de Mutação Direto no Prompt',
+        speech: 'Com as dúvidas respondidas, você usa 3 prompts em sequência: o primeiro desenha dados e estados, o segundo exige o plano Confirm-Once antes do código com Cerca de Mutação, e o terceiro faz a auditoria num chat separado.',
+        nextLabel: 'Auditoria e Testes →',
+        render: () => `
+          <div class="simple-list">
+            <div class="simple-item" onclick="copyPrompt(1)">
+              <div class="num-circle">1</div>
+              <div><strong>Prompt #1 — Caçador + Planta (MER/UML)</strong><span>Obriga a IA a perguntar e desenhar antes de codar. Clique aqui para copiar!</span></div>
+            </div>
+            <div class="simple-item" onclick="copyPrompt(2)">
+              <div class="num-circle">2</div>
+              <div><strong>Prompt #2 — Confirm-Once + Cerca + Testes</strong><span>Exige plano em 5 linhas, lista PODE vs PROIBIDO e cria testes das regras.</span></div>
+            </div>
+            <div class="simple-item" onclick="copyPrompt(3)">
+              <div class="num-circle">3</div>
+              <div><strong>Prompt #3 — Auditoria em 2º Chat Limpo</strong><span>Outro chat lê só contrato + código para caçar desvios sem viés.</span></div>
+            </div>
+          </div>
+        `
+      },
+      {
+        label: '4. Auditoria',
+        title: 'O Fiscal Humano: 2º Chat Limpo + 3 Cenários Maldosos',
+        speech: 'Nunca peça para o mesmo chat que criou o código dizer se ele está certo. Abra um segundo chat limpo com o Prompt 3 e teste você mesmo os 3 cenários maldosos na calculadora. E lembre: regra errada gera app errado com selo verde!',
+        nextLabel: 'Concluir Formatura →',
+        render: () => `
+          <div class="warn-box">
+            <strong>⚠️ Validação × Verificação (O que o IDD não faz por você):</strong><br/>
+            Se você esquecer de pedir <em>"não permitir saque sem saldo"</em>, a IA pode passar em 100% dos testes de outro assunto e mesmo assim liberar saque infinito. Quem valida se a regra faz sentido no mundo real é <strong>você</strong>.
+          </div>
+          <div class="quote-box">
+            <strong>Quando evoluir do método manual para o CLI real (<code>idd-ide</code>)?</strong><br/>
+            Quando seu projeto crescer para vários módulos e você quiser checagem automática no computador (<code>idd lint-ln</code>, <code>idd verify</code>, cerca ESLint), o mesmo formato de intenção que você aprendeu aqui já serve de base.
+          </div>
+          <div class="task-strip">
+            <p>Marque os 3 cenários maldosos e compare o mapa Extensão × Manual na Aba 4 ao lado.</p>
+          </div>
+        `
+      },
+      {
+        label: '5. Formatura',
+        title: '🎓 Pronto para Construir no Mundo Real!',
+        speech: 'Parabéns! Agora você domina tanto a visão do pipeline IDD-IDE quanto o jeito prático de aplicar cada etapa hoje mesmo, sem depender de extensão. Baixe seu kit completo, faça o desafio final e comemore!',
+        nextLabel: '🎉 Celebrar Formatura!',
+        render: () => `
+          <div class="quote-box" style="border-left-color:var(--ok-bright);">
+            <strong>✅ O que você leva desta jornada (Aulas 01 a 07):</strong><br/>
+            1. Você manda <strong>O QUÊ e POR QUÊ</strong> antes da IA codar.<br/>
+            2. Mata ambiguidades antes que virem bugs silenciosos.<br/>
+            3. Separa fichas (MER), fases (UML) e tranca campos (Cerca).<br/>
+            4. Audita em <strong>2º chat limpo</strong> e testa os <strong>3 cenários maldosos</strong>.
+          </div>
+          <div class="task-strip">
+            <p>Finalize baixando seu kit em Markdown ou fazendo o Desafio da Aula 07:</p>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              <button class="btn btn-ok btn-sm" onclick="downloadKit()">⬇️ Baixar Kit Completo (.md)</button>
+              <button class="btn btn-primary btn-sm" onclick="window.IDDAulasKit && window.IDDAulasKit.openChallenge('07')">🎯 Desafio Final</button>
+              <a class="btn btn-sm" href="./index.html">🏠 Ver Mapa das 7 Aulas</a>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    function renderDots() {
+      document.getElementById('dotsNav').innerHTML = STEPS.map((s, i) => `
+        <button class="step-dot ${i === step ? 'active' : ''} ${doneSteps.has(i) ? 'done' : ''}" onclick="goStep(${i})">
+          ${doneSteps.has(i) ? '✓ ' : ''}${s.label}
+        </button>
+      `).join('');
+    }
+
+    function renderStep(speakNow = true) {
+      stopAllVoice();
+      const s = STEPS[step];
+      document.getElementById('stepTitle').textContent = s.title;
+      document.getElementById('profSpeech').textContent = s.speech;
+      document.getElementById('profBody').innerHTML = s.render();
+      document.getElementById('btnBack').disabled = step === 0;
+      document.getElementById('btnNext').textContent = s.nextLabel;
+      renderDots();
+
+      if (step === 0 || step === 1) showLab('kit');
+      else if (step === 2) showLab('amb');
+      else if (step === 3) showLab('prompts');
+      else showLab('mapa');
+
+      if (speakNow) {
+        if (step === 0) runIntroTour();
+        else speakAsync(s.speech, ++runToken);
+      }
+    }
+
+    function goStep(i) {
+      step = Math.max(0, Math.min(STEPS.length - 1, i));
+      renderStep(true);
+    }
+    function prevStep() { if (step > 0) goStep(step - 1); }
+    function nextStep() {
+      doneSteps.add(step);
+      if (step < STEPS.length - 1) goStep(step + 1);
+      else {
+        renderDots();
+        confetti();
+        const msg = 'Parabéns! Agora você sabe aplicar todo o ciclo do Paradigma I.D.D. na prática, mesmo sem a extensão!';
+        document.getElementById('profSpeech').textContent = msg;
+        speakAsync(msg, ++runToken);
+      }
+    }
+    function replayCurrent() {
+      if (step === 0) runIntroTour();
+      else speakAsync(STEPS[step].speech, ++runToken);
+    }
+
+    document.getElementById('btnAudio').onclick = (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.textContent = voiceEnabled ? '🔊 Voz' : '🔇 Mudo';
+      if (!voiceEnabled) stopAllVoice();
+    };
+
+    function confetti() {
+      const c = document.getElementById('confetti');
+      const ctx = c.getContext('2d');
+      c.width = innerWidth; c.height = innerHeight;
+      const p = Array.from({ length: 110 }, () => ({
+        x: Math.random() * c.width, y: -20 - Math.random() * 200,
+        r: 5 + Math.random() * 4, vy: 2.8 + Math.random() * 3.2,
+        vx: (Math.random() - 0.5) * 2.4,
+        col: ['#5b8cff', '#22d3ee', '#1D9E75', '#EF9F27', '#a855f7'][Math.floor(Math.random() * 5)]
+      }));
+      let f = 0;
+      (function loop() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        p.forEach(o => { o.x += o.vx; o.y += o.vy; ctx.fillStyle = o.col; ctx.fillRect(o.x, o.y, o.r, o.r); });
+        if (++f < 150) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, c.width, c.height);
+      })();
+    }
+
+    // INIT
+    applyPreset('cofrinho');
+    document.getElementById('ambPreview').textContent = ambText();
+    if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    renderStep(false);
+    setTimeout(() => { if (step === 0) runIntroTour(); }, 300);
+
+    document.addEventListener('pointerdown', ev => {
+      if (autoplayBlocked && step === 0 && !ev.target.closest('button, input, textarea, .simple-item, .amb-opt, .file-chip')) {
+        autoplayBlocked = false;
+        runIntroTour();
+      }
+    }, { once: true });
+  </script>
+  <script src="./aulas-kit.js" data-aula="07"></script>
+</body>
+</html>

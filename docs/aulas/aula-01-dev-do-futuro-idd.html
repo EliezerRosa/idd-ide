@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 01 — Dev do Futuro com IA &amp; Paradigma IDD</title>
+  <style>
+    :root {
+      --bg: #090e1c;
+      --surface: #121b33;
+      --surface-2: #182544;
+      --border: #26365e;
+      --text: #f1f5ff;
+      --muted: #9eb0d6;
+      --primary: #5b8cff;
+      --accent: #22d3ee;
+      --ok: #22c55e;
+      --err: #ef4444;
+      --radius: 18px;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      --mono: "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #142246 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP BAR — Ultra-limpa (1 linha só) */
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 20px;
+      background: rgba(9, 14, 28, 0.9);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    /* Dots minimalistas de progresso (0 a 5) */
+    .dots-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-dot {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .step-dot:hover { border-color: var(--accent); color: #fff; }
+    .step-dot.active {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      border-color: transparent;
+      color: #fff;
+    }
+    .step-dot.done {
+      border-color: rgba(34, 197, 94, 0.6);
+      color: #86efac;
+    }
+
+    /* Direita do topo: Som + Monitor */
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    /* Monitor Eliézer Rosa */
+    .monitor-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 12px 4px 4px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 999px;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .monitor-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .monitor-btn img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      display: block;
+    }
+    .monitor-btn div { text-align: left; line-height: 1.15; }
+    .monitor-btn strong { display: block; font-size: 12.5px; }
+    .monitor-btn span { display: block; font-size: 10.5px; color: #67e8f9; }
+
+    /* MAIN 2-COLUMN WORKSPACE — 100% visível */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1.08fr;
+      gap: 16px;
+      padding: 16px 20px;
+      max-width: 1480px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    /* LEFT: PROFESSOR-IA */
+    .prof-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #132349, #0e1832);
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-avatar {
+      width: 74px;
+      height: 74px;
+      flex: 0 0 74px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(34, 211, 238, 0.7);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.25);
+      position: relative;
+      background: #050a18;
+    }
+    .ai-avatar.speaking {
+      animation: speakHalo 1.1s infinite ease-in-out;
+      border-color: #67e8f9;
+    }
+    .ai-avatar.speaking .ai-wave {
+      animation: waveMove 0.4s infinite alternate ease-in-out;
+    }
+    .ai-eyes {
+      transform-origin: center;
+      animation: blink 5s infinite;
+    }
+    @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+    @keyframes waveMove { from { transform: scaleY(0.6); opacity: 0.55; } to { transform: scaleY(1.25); opacity: 1; } }
+    @keyframes speakHalo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+    }
+
+    .prof-info { flex: 1; min-width: 0; }
+    .prof-info h1 { margin: 0 0 4px; font-size: 18px; line-height: 1.25; }
+    .prof-speech {
+      margin: 0;
+      font-size: 13px;
+      color: #c7dcff;
+      line-height: 1.4;
+    }
+    .voice-pill {
+      flex: 0 0 auto;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #67e8f9;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .voice-pill:hover { background: rgba(34, 211, 238, 0.24); }
+
+    .prof-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .prof-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(9, 14, 28, 0.45);
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.2s ease;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      border-color: transparent;
+      color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ok {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      border-color: transparent;
+      color: #052e16;
+    }
+    .btn-accent {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: rgba(34, 211, 238, 0.55);
+      color: #67e8f9;
+    }
+    .btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 10px; }
+
+    /* Clean Content Blocks */
+    .simple-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .simple-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .simple-item:hover, .simple-item.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.14);
+    }
+    .num-circle {
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--primary));
+      color: #061326;
+      font-weight: 900;
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+    }
+    .simple-item strong { display: block; font-size: 14.5px; }
+    .simple-item span { display: block; font-size: 12.5px; color: var(--muted); }
+
+    .quote-box {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(91, 140, 255, 0.12);
+      border-left: 4px solid var(--accent);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+
+    .compare-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .compare-box {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .compare-box.bad { border-color: rgba(239, 68, 68, 0.5); }
+    .compare-box.good { border-color: rgba(34, 197, 94, 0.55); }
+    .compare-box h3 { margin: 0 0 6px; font-size: 14px; }
+    .compare-box p { margin: 0; color: var(--muted); line-height: 1.45; }
+
+    .pill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .pillar-btn {
+      text-align: left;
+      padding: 10px;
+      border-radius: 12px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .pillar-btn:hover, .pillar-btn.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.14);
+    }
+    .pillar-btn strong { display: block; font-size: 12.5px; margin-top: 4px; }
+    .pillar-btn span { display: block; font-size: 11px; color: var(--muted); }
+
+    .choice-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0d152a;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .script-box {
+      margin: 0;
+      padding: 11px 13px;
+      background: #070b17;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #dbeafe;
+      white-space: pre-wrap;
+      max-height: 135px;
+      overflow-y: auto;
+    }
+
+    .task-strip {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(34, 197, 94, 0.11);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .task-strip p { margin: 0; font-size: 13px; color: #dcfce7; }
+
+    /* RIGHT: OFICINA AO VIVO (Dashboard Simplificado) */
+    .lab-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #0e172e;
+      border-bottom: 1px solid var(--border);
+    }
+    .lab-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .lab-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lab-tab.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .demo-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .lab-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow-y: auto;
+      background: #0a1022;
+    }
+
+    /* Form super amigável de Intenção & Regras (sem tecniquês) */
+    .field-group { margin-bottom: 12px; }
+    .field-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+    .field-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #111b36;
+      color: #fff;
+      font-size: 14px;
+      font-family: var(--sans);
+    }
+    .field-input:focus { outline: none; border-color: var(--accent); }
+
+    .rule-toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #111b36;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .rule-toggle input { width: 17px; height: 17px; accent-color: var(--ok); }
+
+    /* IA + Verificador */
+    .ai-card {
+      background: #111b36;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .check-row {
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #0a1022;
+      border-left: 4px solid var(--ok);
+      font-size: 13px;
+      color: #bbf7d0;
+    }
+    .check-row.fail { border-left-color: var(--err); color: #fecaca; }
+
+    /* Cofrinho Ao Vivo */
+    .cofrinho {
+      background: linear-gradient(155deg, #14244a, #0c142b);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .cofrinho h2 { margin: 0 0 4px; font-size: 20px; }
+    .cofrinho-sub { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
+    .money-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .money-box {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .money-box small { display: block; color: var(--muted); font-size: 11.5px; }
+    .money-box strong { font-size: 22px; }
+    .bar {
+      height: 14px;
+      background: #070b17;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 0.35s ease;
+    }
+    .cof-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .cof-actions input {
+      width: 115px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #070b17;
+      color: #fff;
+      font-size: 14px;
+    }
+    .feedback-msg {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #e0f2fe;
+    }
+    .feedback-msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+    .feedback-msg.ok {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #bbf7d0;
+    }
+
+    /* SPOTLIGHT HIGHLIGHT */
+    .spotlight {
+      outline: 3px solid var(--accent) !important;
+      outline-offset: -2px;
+      box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.25), 0 0 32px rgba(34, 211, 238, 0.55) !important;
+      transition: box-shadow 0.25s ease;
+      position: relative;
+      z-index: 50;
+    }
+    .beacon {
+      position: fixed;
+      z-index: 120;
+      background: linear-gradient(135deg, #22d3ee, #5b8cff);
+      color: #041024;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+    }
+    .beacon.show { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* MODAL MONITOR — PERGUNTAS POR E-MAIL */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(4, 8, 20, 0.76);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .modal-head img {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+    }
+    .modal-card textarea {
+      width: 100%;
+      min-height: 95px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #0a1022;
+      color: #fff;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      resize: vertical;
+    }
+
+    .hidden { display: none !important; }
+    canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 200; }
+
+    @media (max-width: 920px) {
+      html, body { height: auto; overflow: auto; }
+      .stage { grid-template-columns: 1fr; }
+      .dots-nav { display: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="./aulas-kit.css" />
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div id="beacon" class="beacon"></div>
+
+  <!-- MODAL: PERGUNTE AO MONITOR VIA E-MAIL -->
+  <div id="monitorModal" class="modal-bg hidden" onclick="if(event.target===this) closeMonitor()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <img id="modalPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa" />
+        <div>
+          <strong style="font-size:16px;display:block;">Dúvida para o Monitor</strong>
+          <span style="font-size:12px;color:#67e8f9;">Eliézer Rosa • zico.josias@gmail.com</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="qNome">Seu nome</label>
+        <input id="qNome" class="field-input" type="text" placeholder="Como podemos te chamar?" />
+      </div>
+      <div class="field-group">
+        <label for="qMsg">Sua pergunta</label>
+        <textarea id="qMsg" placeholder="Escreva aqui sua dúvida sobre esta aula..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="sendEmail('mailto')">📧 Enviar E-mail</button>
+        <button class="btn btn-accent btn-sm" onclick="sendEmail('gmail')">🌐 Abrir Gmail</button>
+        <button class="btn btn-sm" style="margin-left:auto;" onclick="closeMonitor()">Fechar</button>
+      </div>
+      <div id="qStatus" style="font-size:12px;margin-top:8px;color:#86efac;min-height:16px;"></div>
+    </div>
+  </div>
+
+  <!-- TOPO ÚNICO E LIMPO -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">AULA 01 • IDD</span>
+      <span class="brand-title">Dev do Futuro com IA</span>
+    </div>
+
+    <nav class="dots-nav" id="dotsNav" aria-label="Etapas"></nav>
+
+    <div class="top-right">
+      <button class="icon-btn" id="btnAudio" title="Ligar/Desligar som">🔊 Voz</button>
+      <button class="monitor-btn" id="zone-monitor" onclick="openMonitor()" title="Clique para enviar uma pergunta por e-mail ao Monitor">
+        <img id="topPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa — Monitor da Aula" />
+        <div>
+          <strong>Eliézer Rosa</strong>
+          <span>Monitor • Tirar dúvida</span>
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- ESTÚDIO EM 2 COLUNAS -->
+  <main class="stage">
+    <!-- ESQUERDA: PROFESSOR-IA -->
+    <section class="card" id="zone-prof">
+      <div class="prof-top">
+        <div class="ai-avatar" id="aiAvatar" aria-hidden="true">
+          <!-- Avatar Humanoide IA Realista e Futurista -->
+          <svg width="74" height="74" viewBox="0 0 120 120" fill="none">
+            <defs>
+              <radialGradient id="bgG" cx="50%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#1f468a"/>
+                <stop offset="60%" stop-color="#0a142a"/>
+                <stop offset="100%" stop-color="#040814"/>
+              </radialGradient>
+              <linearGradient id="shellG" x1="20%" y1="10%" x2="82%" y2="95%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="35%" stop-color="#cbd8ec"/>
+                <stop offset="72%" stop-color="#647aa3"/>
+                <stop offset="100%" stop-color="#22304d"/>
+              </linearGradient>
+              <linearGradient id="visorG" x1="20%" y1="15%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="45%" stop-color="#070d1c"/>
+                <stop offset="100%" stop-color="#0f2142"/>
+              </linearGradient>
+              <radialGradient id="eyeG" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="30%" stop-color="#67e8f9"/>
+                <stop offset="70%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#0891b2" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.2" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <rect width="120" height="120" fill="url(#bgG)"/>
+            <path d="M18 98 C28 80, 92 80, 102 98 L112 120 L8 120 Z" fill="#1e293b"/>
+            <path d="M24 98 C35 87, 85 87, 96 98" stroke="#22d3ee" stroke-width="2" filter="url(#glow)"/>
+            <path d="M48 79 L72 79 L76 96 L44 96 Z" fill="#0f172a"/>
+            <rect x="21" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <rect x="92" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <line x1="24.5" y1="48" x2="24.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <line x1="95.5" y1="48" x2="95.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <path d="M60 14 C82 14, 94 27, 94 50 C94 69, 80 84, 60 85 C40 84, 26 69, 26 50 C26 27, 38 14, 60 14 Z" fill="url(#shellG)" stroke="#67e8f9" stroke-opacity="0.5"/>
+            <circle cx="60" cy="23" r="2.2" fill="#67e8f9" filter="url(#glow)"/>
+            <path d="M33 44 C33 34, 44 30, 60 30 C76 30, 87 34, 87 44 C87 62, 76 75, 60 76 C44 75, 33 62, 33 44 Z" fill="url(#visorG)"/>
+            <path d="M37 42 C39 35, 48 32, 60 32 C69 32, 75 34, 79 38 C64 38, 48 43, 38 51 Z" fill="#ffffff" fill-opacity="0.18"/>
+            <g class="ai-eyes">
+              <circle cx="47" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="47" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="47" cy="49" r="2.2" fill="#ffffff"/>
+              <circle cx="73" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="73" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="73" cy="49" r="2.2" fill="#ffffff"/>
+            </g>
+            <g class="ai-wave" style="transform-origin:60px 65px;" filter="url(#glow)">
+              <rect x="49" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+              <rect x="53.5" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="58.5" y="61" width="3" height="9" rx="1.2" fill="#ffffff"/>
+              <rect x="64" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="68.5" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="prof-info">
+          <h1 id="stepTitle">Como funciona esta aula</h1>
+          <p class="prof-speech" id="profSpeech">Olá! Vou te mostrar como usar esta tela em 3 passos simples.</p>
+        </div>
+
+        <button class="voice-pill" id="btnReplay" onclick="replayCurrent()">🔊 Ouvir</button>
+      </div>
+
+      <div class="prof-body" id="profBody"></div>
+
+      <div class="prof-footer">
+        <button class="btn btn-sm" id="btnBack" onclick="prevStep()">← Voltar</button>
+        <button class="btn btn-primary" id="btnNext" onclick="nextStep()">Começar Aula →</button>
+      </div>
+    </section>
+
+    <!-- DIREITA: OFICINA AO VIVO (Dashboard Simplificado) -->
+    <section class="card" id="zone-lab">
+      <div class="lab-top">
+        <div class="lab-tabs">
+          <button class="lab-tab active" data-tab="intent" onclick="showLab('intent')">1. Intenção &amp; Regras</button>
+          <button class="lab-tab" data-tab="ai" onclick="showLab('ai')">2. IA + Verificador</button>
+          <button class="lab-tab" data-tab="app" onclick="showLab('app')">3. Meu Cofrinho</button>
+        </div>
+        <span class="demo-tag">🧪 Oficina Ao Vivo</span>
+      </div>
+
+      <div class="lab-body">
+        <!-- ABA 1: INTENÇÃO & REGRAS -->
+        <div id="lab-intent">
+          <div class="field-group">
+            <label for="inGoalName">🎯 Qual é a meta do seu Cofrinho? (Intenção)</label>
+            <input id="inGoalName" class="field-input" type="text" value="Viagem de Férias" oninput="updateAppFromForm()" />
+          </div>
+          <div class="field-group">
+            <label for="inGoalVal">💰 Quanto você quer juntar? (R$)</label>
+            <input id="inGoalVal" class="field-input" type="number" value="1000" min="1" oninput="updateAppFromForm()" />
+          </div>
+
+          <div style="font-size:12.5px;font-weight:700;color:#cbd5e1;margin:12px 0 6px;">🛡️ Regras Inegociáveis (Invariantes do IDD):</div>
+          <label class="rule-toggle">
+            <input type="checkbox" id="ruleNoNeg" checked onchange="updateAppFromForm()" />
+            <span>Nunca aceitar depósito ou retirada zero ou negativo</span>
+          </label>
+          <label class="rule-toggle">
+            <input type="checkbox" id="ruleNoOver" checked onchange="updateAppFromForm()" />
+            <span>Nunca deixar retirar mais dinheiro do que existe no cofrinho</span>
+          </label>
+
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="showLab('ai'); runAIBuild();">🤖 Pedir para a IA Montar &amp; Conferir</button>
+            <button class="btn btn-sm" onclick="showLab('app')">📱 Ver Meu Cofrinho</button>
+          </div>
+        </div>
+
+        <!-- ABA 2: IA + VERIFICADOR -->
+        <div id="lab-ai" class="hidden">
+          <div class="ai-card">
+            <strong style="font-size:14.5px;color:#67e8f9;">🤖 Plano da IA (Confirm-Once) + Verificação Automática</strong>
+            <p id="aiPlanText" style="margin:0;font-size:13px;color:var(--muted);">
+              Clique no botão abaixo para a IA ler sua Intenção, conferir suas Regras e atualizar o aplicativo.
+            </p>
+            <div id="verifyList" style="display:flex;flex-direction:column;gap:7px;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button class="btn btn-primary btn-sm" onclick="runAIBuild()">✨ Rodar IA &amp; Verificador</button>
+              <button class="btn btn-ok btn-sm" onclick="showLab('app')">📱 Testar App Atualizado</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ABA 3: APP AO VIVO (MEU COFRINHO) -->
+        <div id="lab-app" class="hidden">
+          <div class="cofrinho">
+            <h2>🐷 Meu Cofrinho de Metas</h2>
+            <div class="cofrinho-sub" id="cofGoalLabel">Meta: Viagem de Férias</div>
+
+            <div class="money-row">
+              <div class="money-box">
+                <small>Saldo Guardado</small>
+                <strong id="cofSaldo">R$ 0,00</strong>
+              </div>
+              <div class="money-box">
+                <small>Meta</small>
+                <strong id="cofMeta">R$ 1.000,00</strong>
+              </div>
+            </div>
+
+            <div class="bar"><div class="bar-fill" id="cofBar"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+              <span id="cofPct">0% concluído</span>
+              <span id="cofRem">Faltam R$ 1.000,00</span>
+            </div>
+
+            <div class="cof-actions">
+              <input id="cofAmount" type="number" value="200" />
+              <button class="btn btn-ok btn-sm" onclick="cofOp('dep')">➕ Depositar</button>
+              <button class="btn btn-sm" onclick="cofOp('ret')">➖ Retirar</button>
+              <button class="btn btn-accent btn-sm" onclick="cofOp('neg')">🧪 Testar -50</button>
+            </div>
+
+            <div id="cofMsg" class="feedback-msg">Teste depositar um valor ou clique em "Testar -50" para ver a regra IDD proteger o app!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VOZ & SOM (Ritmo normal e calmo, 100% nativo e gratuito)
+    // =========================================================================
+    let voiceEnabled = true;
+    let runToken = 0;
+    let autoplayBlocked = false;
+    let audioCtx = null;
+
+    function beep(freq = 520, dur = 0.09) {
+      if (!voiceEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = freq;
+        g.gain.value = 0.06;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function getPtVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const list = window.speechSynthesis.getVoices();
+      return list.find(v => /pt-br/i.test(v.lang)) || list.find(v => /^pt/i.test(v.lang)) || null;
+    }
+
+    function stopAllVoice() {
+      runToken++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('aiAvatar').classList.remove('speaking');
+      clearSpotlight();
+    }
+
+    function speakAsync(text, token) {
+      return new Promise(resolve => {
+        const av = document.getElementById('aiAvatar');
+        if (!voiceEnabled || !('speechSynthesis' in window)) {
+          setTimeout(resolve, 2200);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        let settled = false;
+        let started = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          av.classList.remove('speaking');
+          resolve();
+        };
+
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'pt-BR';
+        u.rate = 1.0; // velocidade normal e calma
+        const v = getPtVoice();
+        if (v) u.voice = v;
+
+        const guard = setTimeout(() => {
+          if (!started && !settled && token === runToken) {
+            autoplayBlocked = true;
+            const hint = document.getElementById('unlockHint');
+            if (hint) hint.classList.remove('hidden');
+            setTimeout(finish, 2400);
+          }
+        }, 550);
+
+        const maxWait = setTimeout(() => { clearTimeout(guard); finish(); }, 11000);
+
+        u.onstart = () => {
+          started = true;
+          autoplayBlocked = false;
+          clearTimeout(guard);
+          av.classList.add('speaking');
+          const hint = document.getElementById('unlockHint');
+          if (hint) hint.classList.add('hidden');
+        };
+        u.onend = () => { clearTimeout(guard); clearTimeout(maxWait); finish(); };
+        u.onerror = () => { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, started ? 0 : 2200); };
+
+        try { window.speechSynthesis.speak(u); } catch (_) { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, 2200); }
+      });
+    }
+
+    function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // =========================================================================
+    // 2. SPOTLIGHT VISUAL SIMPLIFICADO (Apenas 3 zonas claras)
+    // =========================================================================
+    const TOUR_POINTS = [
+      {
+        id: 'zone-prof',
+        badge: '① Seu Professor-IA',
+        speech: 'Aqui na esquerda fico eu, o seu Professor-I.A. Eu explico cada ideia sem tecniquês e mostro na prática antes de você tentar.'
+      },
+      {
+        id: 'zone-lab',
+        badge: '② Sua Oficina Ao Vivo',
+        speech: 'Aqui na direita fica a sua Oficina Ao Vivo. Sem sair desta tela, você escreve sua intenção, ativa regras e testa o seu aplicativo Meu Cofrinho funcionando na hora.'
+      },
+      {
+        id: 'zone-monitor',
+        badge: '③ Monitor da Aula (Eliézer)',
+        speech: 'E lá em cima fica o Eliézer Rosa, monitor da aula. Se bater qualquer dúvida, clique na foto dele para mandar uma pergunta direto por e-mail.'
+      }
+    ];
+
+    function clearSpotlight() {
+      document.querySelectorAll('.spotlight').forEach(e => e.classList.remove('spotlight'));
+      document.querySelectorAll('.simple-item.active').forEach(e => e.classList.remove('active'));
+      document.getElementById('beacon').classList.remove('show');
+    }
+
+    function highlightPoint(idx) {
+      clearSpotlight();
+      const pt = TOUR_POINTS[idx];
+      if (!pt) return;
+      const el = document.getElementById(pt.id);
+      if (!el) return;
+      el.classList.add('spotlight');
+      const items = document.querySelectorAll('#introList .simple-item');
+      if (items[idx]) items[idx].classList.add('active');
+
+      const r = el.getBoundingClientRect();
+      const b = document.getElementById('beacon');
+      b.textContent = pt.badge;
+      b.classList.add('show');
+      b.style.top = Math.max(8, Math.min(window.innerHeight - 42, r.top + 10)) + 'px';
+      b.style.left = Math.max(12, Math.min(window.innerWidth - 260, r.left + 12)) + 'px';
+      document.getElementById('profSpeech').textContent = pt.speech;
+      beep(460 + idx * 55, 0.07);
+    }
+
+    async function runIntroTour() {
+      const token = ++runToken;
+      clearSpotlight();
+
+      const welcome = 'Olá! Seja bem-vindo à Aula 1. Em poucos segundos, vou iluminar e explicar as 3 partes desta tela.';
+      document.getElementById('profSpeech').textContent = welcome;
+      await speakAsync(welcome, token);
+      if (token !== runToken) return;
+      await wait(450);
+
+      for (let i = 0; i < TOUR_POINTS.length; i++) {
+        if (token !== runToken) return;
+        highlightPoint(i);
+        await speakAsync(TOUR_POINTS[i].speech, token);
+        if (token !== runToken) return;
+        await wait(550);
+      }
+
+      if (token !== runToken) return;
+      clearSpotlight();
+      const endTxt = 'Pronto! Quando quiser começar, clique em Começar Aula aqui embaixo.';
+      document.getElementById('profSpeech').textContent = endTxt;
+      await speakAsync(endTxt, token);
+    }
+
+    async function explainSinglePoint(idx) {
+      const token = ++runToken;
+      highlightPoint(idx);
+      await speakAsync(TOUR_POINTS[idx].speech, token);
+    }
+
+    // =========================================================================
+    // 3. MONITOR DA AULA (E-MAIL PARA zico.josias@gmail.com — SEM TROCAR FOTO)
+    // =========================================================================
+    const MONITOR_EMAIL = 'zico.josias@gmail.com';
+    const FALLBACK_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#22d3ee"/><text x="40" y="50" text-anchor="middle" fill="#061326" font-family="Segoe UI,sans-serif" font-size="28" font-weight="800">ER</text></svg>'
+    );
+
+    ['topPhoto', 'modalPhoto'].forEach(id => {
+      const img = document.getElementById(id);
+      img.onerror = () => { img.onerror = null; img.src = FALLBACK_AVATAR; };
+    });
+
+    function openMonitor() {
+      document.getElementById('qStatus').textContent = '';
+      document.getElementById('monitorModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('qMsg').focus(), 60);
+    }
+
+    function closeMonitor() {
+      document.getElementById('monitorModal').classList.add('hidden');
+    }
+
+    function sendEmail(via) {
+      const nome = document.getElementById('qNome').value.trim() || 'Aluno(a) Aula 01';
+      const msg = document.getElementById('qMsg').value.trim();
+      const st = document.getElementById('qStatus');
+      if (!msg) {
+        st.style.color = '#fca5a5';
+        st.textContent = 'Escreva sua pergunta primeiro.';
+        return;
+      }
+      const subject = `Dúvida Aula 01 IDD — ${STEPS[step].label}`;
+      const body = `Olá Eliézer,\n\nNome: ${nome}\nEtapa: ${STEPS[step].title}\n\nPergunta:\n${msg}`;
+      if (via === 'mailto') {
+        window.location.href = `mailto:${MONITOR_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        st.style.color = '#86efac';
+        st.textContent = `Abrindo seu e-mail para ${MONITOR_EMAIL}...`;
+      } else {
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(MONITOR_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        st.style.color = '#86efac';
+        st.textContent = `Gmail aberto para ${MONITOR_EMAIL}!`;
+      }
+    }
+
+    // =========================================================================
+    // 4. PREPARAÇÃO DO AMBIENTE (Antigravity IDE ou VS Code)
+    // =========================================================================
+    let osChoice = 'win';
+    let ideChoice = 'vscode';
+
+    function getScript() {
+      if (osChoice === 'win') {
+        const ide = ideChoice === 'vscode'
+          ? 'winget install -e --id Microsoft.VisualStudioCode'
+          : '# Baixe o Antigravity IDE em: https://antigravity.google/';
+        return `# Windows (PowerShell)\nwinget install -e --id Git.Git\nwinget install -e --id OpenJS.NodeJS.LTS\n${ide}\nNew-Item -ItemType Directory -Force "$HOME\\Desktop\\meu-cofrinho-idd"`;
+      }
+      if (osChoice === 'mac') {
+        const ide = ideChoice === 'vscode' ? 'brew install --cask visual-studio-code' : '# Baixe o Antigravity IDE em: https://antigravity.google/';
+        return `# macOS (Terminal)\nbrew install git node\n${ide}\nmkdir -p "$HOME/Desktop/meu-cofrinho-idd"`;
+      }
+      const ide = ideChoice === 'vscode' ? 'sudo snap install --classic code' : '# Baixe o Antigravity IDE em: https://antigravity.google/';
+      return `# Linux (Terminal)\nsudo apt update && sudo apt install -y git nodejs npm\n${ide}\nmkdir -p "$HOME/Desktop/meu-cofrinho-idd"`;
+    }
+
+    function setSetup(os, ide) {
+      if (os) osChoice = os;
+      if (ide) ideChoice = ide;
+      renderStep(false);
+    }
+
+    function downloadFile(name, content) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+      a.download = name;
+      a.click();
+      beep(660, 0.1);
+    }
+
+    // =========================================================================
+    // 5. OFICINA AO VIVO — MEU COFRINHO DE METAS
+    // =========================================================================
+    let saldo = 0;
+
+    function showLab(name) {
+      document.querySelectorAll('.lab-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      ['intent', 'ai', 'app'].forEach(t => document.getElementById('lab-' + t).classList.toggle('hidden', t !== name));
+      if (name === 'app') updateAppFromForm();
+    }
+
+    function brl(v) {
+      return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function updateAppFromForm() {
+      const name = document.getElementById('inGoalName').value.trim() || 'Minha Meta';
+      const meta = Math.max(1, parseFloat(document.getElementById('inGoalVal').value) || 1000);
+      document.getElementById('cofGoalLabel').textContent = 'Meta: ' + name;
+      document.getElementById('cofSaldo').textContent = brl(saldo);
+      document.getElementById('cofMeta').textContent = brl(meta);
+      const pct = Math.min(100, Math.round((saldo / meta) * 100));
+      document.getElementById('cofBar').style.width = pct + '%';
+      document.getElementById('cofPct').textContent = pct + '% concluído';
+      const rem = Math.max(0, meta - saldo);
+      document.getElementById('cofRem').textContent = rem === 0 ? '🎉 Meta atingida!' : 'Faltam ' + brl(rem);
+    }
+
+    function cofOp(type, forcedVal = null) {
+      const noNeg = document.getElementById('ruleNoNeg').checked;
+      const noOver = document.getElementById('ruleNoOver').checked;
+      const val = forcedVal !== null ? forcedVal : (type === 'neg' ? -50 : parseFloat(document.getElementById('cofAmount').value));
+      const msg = document.getElementById('cofMsg');
+
+      if (isNaN(val) || val <= 0) {
+        if (noNeg) {
+          msg.className = 'feedback-msg err';
+          msg.textContent = '🛡️ Bloqueado pela Regra IDD! Não é permitido usar valor zero ou negativo (' + val + ').';
+          beep(230, 0.14);
+          return;
+        }
+      }
+      if (type === 'ret') {
+        if (noOver && val > saldo) {
+          msg.className = 'feedback-msg err';
+          msg.textContent = '🛡️ Bloqueado pela Regra IDD! Você não pode retirar ' + brl(val) + ' tendo só ' + brl(saldo) + '.';
+          beep(230, 0.14);
+          return;
+        }
+        saldo = Math.max(0, saldo - val);
+        msg.className = 'feedback-msg ok';
+        msg.textContent = '✅ Retirada de ' + brl(val) + ' feita com segurança!';
+        beep(480, 0.08);
+      } else {
+        saldo += val;
+        msg.className = 'feedback-msg ok';
+        msg.textContent = '✅ Depósito de ' + brl(val) + ' guardado no seu Cofrinho!';
+        beep(640, 0.1);
+      }
+      updateAppFromForm();
+    }
+
+    function runAIBuild() {
+      const name = document.getElementById('inGoalName').value.trim();
+      const meta = parseFloat(document.getElementById('inGoalVal').value) || 0;
+      const noNeg = document.getElementById('ruleNoNeg').checked;
+      const noOver = document.getElementById('ruleNoOver').checked;
+
+      document.getElementById('aiPlanText').innerHTML =
+        `Li sua intenção para <strong>${name || 'Minha Meta'}</strong> (${brl(meta)}). Plano aprovado (Confirm-Once): construir o cofrinho e checar as regras abaixo:`;
+
+      const checks = [
+        { ok: name.length >= 2, text: `Intenção clara: meta "${name || '(vazia)'}" definida` },
+        { ok: meta > 0, text: `Meta positiva: ${brl(meta)} > R$ 0,00` },
+        { ok: noNeg, text: 'Regra de proteção contra valor zero/negativo ativada' },
+        { ok: noOver, text: 'Regra de proteção contra saldo negativo ativada' }
+      ];
+      document.getElementById('verifyList').innerHTML = checks.map(c =>
+        `<div class="check-row ${c.ok ? '' : 'fail'}">${c.ok ? '✅ PASSOU' : '❌ ATENÇÃO'} — ${c.text}</div>`
+      ).join('');
+      updateAppFromForm();
+      beep(660, 0.12);
+    }
+
+    function exportMyApp() {
+      const name = (document.getElementById('inGoalName').value.trim() || 'Minha Meta').replace(/</g, '&lt;');
+      const meta = Math.max(1, parseFloat(document.getElementById('inGoalVal').value) || 1000);
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meu Cofrinho — ${name}</title><style>body{font-family:system-ui,sans-serif;background:#090e1c;color:#f1f5ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}.box{background:#121b33;border:1px solid #26365e;border-radius:18px;padding:24px;max-width:400px;width:100%}.bar{height:14px;background:#070b17;border-radius:99px;overflow:hidden;margin:12px 0}.fill{height:100%;width:0%;background:#22c55e;transition:.3s}input,button{padding:10px;border-radius:10px;border:1px solid #26365e;font-size:14px}button{background:#5b8cff;color:#fff;border:none;cursor:pointer;font-weight:700}</style></head><body><div class="box"><h2>🐷 Meu Cofrinho</h2><p>Meta: <strong>${name}</strong> (R$ ${meta.toFixed(2)})</p><h3>Saldo: R$ <span id="s">0.00</span></h3><div class="bar"><div class="fill" id="f"></div></div><div style="display:flex;gap:8px"><input id="v" type="number" value="100" style="flex:1"><button onclick="go(1)">Depositar</button><button onclick="go(-1)" style="background:#334155">Retirar</button></div><p id="m" style="font-size:13px;color:#86efac">Protegido com regras do Paradigma IDD.</p></div><script>let s=0,meta=${meta};function go(d){const v=parseFloat(document.getElementById('v').value),m=document.getElementById('m');if(isNaN(v)||v<=0){m.style.color='#fca5a5';m.textContent='Regra IDD: informe valor maior que zero!';return}if(d<0&&v>s){m.style.color='#fca5a5';m.textContent='Regra IDD: saldo insuficiente!';return}s+=d*v;document.getElementById('s').textContent=s.toFixed(2);document.getElementById('f').style.width=Math.min(100,s/meta*100)+'%';m.style.color='#86efac';m.textContent=d>0?'Depósito feito!':'Retirada feita!'}<\/script></body></html>`;
+      downloadFile('meu-cofrinho-idd.html', html);
+    }
+
+    // =========================================================================
+    // 6. ROTEIRO SIMPLIFICADO EM 6 ETAPAS (0 a 5)
+    // =========================================================================
+    let step = 0;
+    const doneSteps = new Set();
+
+    const PILLAR_INFO = [
+      '📝 1. Intenção é a Chefe: tudo começa com um texto simples em português antes do código.',
+      '🧭 2. Humano no Leme: você decide o quê e o porquê; a IA executa o como.',
+      '🛡️ 3. Regras Inegociáveis: regras claras conferidas por testes automáticos.',
+      '🎛️ 4. Ações Fechadas (DAV): a IA só usa ações permitidas (Depositar/Retirar), protegendo seus dados.',
+      '🤝 5. Aprovar 1x (Confirm-Once): a IA mostra o plano uma vez, você aprova e ela executa.',
+      '📖 6. Dicionário Combinado: cada palavra significa uma coisa só, sem confusão.'
+    ];
+
+    const STEPS = [
+      {
+        label: '0. Início',
+        title: 'Como funciona esta aula',
+        speech: 'Olá! Seja bem-vindo à Aula 1. Vamos conhecer rapidamente as 3 partes desta tela.',
+        nextLabel: 'Começar Aula →',
+        render: () => `
+          <div class="simple-list" id="introList">
+            <div class="simple-item" onclick="explainSinglePoint(0)">
+              <span class="num-circle">1</span>
+              <div><strong>Seu Professor-IA (aqui na esquerda)</strong><span>Explica em português simples e demonstra ao vivo.</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(1)">
+              <span class="num-circle">2</span>
+              <div><strong>Sua Oficina Ao Vivo (ali na direita)</strong><span>Onde você treina e constrói o app <em>Meu Cofrinho</em>.</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(2)">
+              <span class="num-circle">3</span>
+              <div><strong>Monitor Eliézer Rosa (no topo direito)</strong><span>Tem dúvida? Clique na foto dele para mandar e-mail.</span></div>
+            </div>
+          </div>
+          <div class="task-strip">
+            <p>💡 Clique em 1, 2 ou 3 para ouvir de novo — ou avance para começar!</p>
+            <button id="unlockHint" class="btn btn-accent btn-sm hidden" onclick="runIntroTour()">🔊 Ativar Voz</button>
+          </div>
+        `
+      },
+      {
+        label: '1. IDD',
+        title: 'O Dev do Futuro & Paradigma IDD',
+        speech: 'No Paradigma I.D.D., formulado por Eliézer Rosa, você não precisa decorar código. Você decide o quê e o porquê, a inteligência artificial faz o como, e regras conferem se está certo.',
+        nextLabel: 'Próximo: Sua IDE →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Regra de Ouro do IDD:</strong><br/>
+            Você decide <strong>o quê</strong> e <strong>o porquê</strong>. A IA faz <strong>o como</strong>. As regras garantem que nada dê errado.
+          </div>
+          <div class="compare-row">
+            <div class="compare-box bad">
+              <h3>❌ No Escuro ("Vibe Coding")</h3>
+              <p>Pede "faz um app aí" e aceita o código sem regras. Quando quebra, ninguém entende por quê.</p>
+            </div>
+            <div class="compare-box good">
+              <h3>✅ Paradigma IDD</h3>
+              <p>Você escreve sua Intenção e suas Regras. A IA constrói e o verificador confere tudo.</p>
+            </div>
+          </div>
+          <div class="task-strip">
+            <p><strong>Veja na prática:</strong> clique ao lado para ver o Professor testar o Cofrinho!</p>
+            <button class="btn btn-accent btn-sm" onclick="demoStep1()">👀 Ver Professor Fazer</button>
+          </div>
+        `
+      },
+      {
+        label: '2. Instalar',
+        title: 'Prepare sua Oficina (IDE + IA)',
+        speech: 'Para criar apps no seu computador, você precisa de uma oficina chamada IDE. Escolha o Antigravity IDE ou o VS Code, selecione seu sistema e baixe o script pronto.',
+        nextLabel: 'Próximo: 6 Princípios →',
+        render: () => `
+          <div class="choice-row">
+            <button class="chip ${ideChoice==='vscode'?'active':''}" onclick="setSetup(null,'vscode')">💙 VS Code + Copilot</button>
+            <button class="chip ${ideChoice==='antigravity'?'active':''}" onclick="setSetup(null,'antigravity')">🚀 Antigravity IDE</button>
+            <a class="chip" style="text-decoration:none;color:#67e8f9;" href="${ideChoice==='vscode'?'https://code.visualstudio.com/':'https://antigravity.google/'}" target="_blank" rel="noopener">🌐 Site Oficial ↗</a>
+          </div>
+          <div class="choice-row">
+            <button class="chip ${osChoice==='win'?'active':''}" onclick="setSetup('win',null)">🪟 Windows</button>
+            <button class="chip ${osChoice==='mac'?'active':''}" onclick="setSetup('mac',null)">🍎 macOS</button>
+            <button class="chip ${osChoice==='linux'?'active':''}" onclick="setSetup('linux',null)">🐧 Linux</button>
+          </div>
+          <pre class="script-box">${getScript()}</pre>
+          <div class="task-strip">
+            <p>Baixe ou copie o script para instalar depois da aula:</p>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-accent btn-sm" onclick="navigator.clipboard?.writeText(getScript());beep(620,0.09)">📋 Copiar</button>
+              <button class="btn btn-ok btn-sm" onclick="downloadFile('setup-idd.${osChoice==='win'?'ps1':'sh'}', getScript())">⬇️ Baixar Script</button>
+            </div>
+          </div>
+        `
+      },
+      {
+        label: '3. Princípios',
+        title: 'Os 6 Princípios do IDD (Cânone v1.0-rc1)',
+        speech: 'O Paradigma I.D.D. tem seis princípios fáceis de lembrar. Clique em qualquer cartão abaixo para ouvir um exemplo simples de cada um.',
+        nextLabel: 'Próximo: Praticar! →',
+        render: () => `
+          <div class="pill-grid">
+            <button class="pillar-btn" onclick="pickPillar(0, this)">📝<strong>1. Intenção</strong><span>Texto antes do código</span></button>
+            <button class="pillar-btn" onclick="pickPillar(1, this)">🧭<strong>2. Humano no Leme</strong><span>Você manda, IA executa</span></button>
+            <button class="pillar-btn" onclick="pickPillar(2, this)">🛡️<strong>3. Regras</strong><span>Invariantes testáveis</span></button>
+            <button class="pillar-btn" onclick="pickPillar(3, this)">🎛️<strong>4. Ações (DAV)</strong><span>Dados protegidos</span></button>
+            <button class="pillar-btn" onclick="pickPillar(4, this)">🤝<strong>5. Confirm-Once</strong><span>Aprova o plano 1 vez</span></button>
+            <button class="pillar-btn" onclick="pickPillar(5, this)">📖<strong>6. Dicionário</strong><span>Palavras sem dúvida</span></button>
+          </div>
+          <div class="quote-box" id="pillarDetail">👆 Clique em um dos 6 cartões acima para ver como ele funciona no seu Cofrinho!</div>
+        `
+      },
+      {
+        label: '4. Sua Meta',
+        title: 'Prática 1 — Escreva sua Intenção',
+        speech: 'Como a extensão do IDD-IDE ainda está em desenvolvimento, hoje praticamos usando intenção e regras direto na Oficina ao lado. Primeiro veja eu fazer; depois coloque o seu próprio sonho na meta!',
+        nextLabel: 'Próximo: App Final →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Passo 1 (Observe):</strong> Veja o Professor mudar a meta na Oficina ao lado.<br/>
+            <strong>Passo 2 (Sua vez):</strong> Digite um sonho seu (ex: <em>Bicicleta</em>, <em>Notebook</em>) e o valor em <strong>1. Intenção &amp; Regras</strong>.
+          </div>
+          <div class="task-strip">
+            <p>Quer ver um exemplo antes de editar o seu?</p>
+            <button class="btn btn-accent btn-sm" onclick="demoStep4()">👀 Ver Professor Fazer</button>
+          </div>
+        `
+      },
+      {
+        label: '5. App Final',
+        title: 'Prática 2 — Conferir Regras & Baixar seu App',
+        speech: 'Parabéns por chegar até aqui! Agora rode o verificador de regras na aba 2, teste seu Cofrinho na aba 3 e baixe o seu aplicativo pronto para usar no computador ou celular.',
+        nextLabel: '🏆 Concluir Aula 01',
+        render: () => `
+          <div class="quote-box">
+            Você completou o ciclo completo do <strong>Paradigma IDD</strong>:<br/>
+            <strong>Intenção</strong> → <strong>Regras</strong> → <strong>IA + Verificação</strong> → <strong>App Pronto!</strong>
+          </div>
+          <div class="task-strip">
+            <p><strong>Entrega final:</strong> baixe o seu aplicativo funcionando em HTML real!</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-accent btn-sm" onclick="showLab('ai'); runAIBuild();">✅ Conferir Regras</button>
+              <button class="btn btn-ok btn-sm" onclick="exportMyApp()">⬇️ Baixar Meu Cofrinho</button>
+              <a class="btn btn-primary btn-sm" href="./aula-02-pipeline-idd-ide.html">Aula 02 →</a>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    async function demoStep1() {
+      showLab('app');
+      cofOp('dep', 250);
+      await wait(900);
+      cofOp('neg', -50);
+    }
+
+    async function demoStep4() {
+      showLab('intent');
+      document.getElementById('inGoalName').value = 'Notebook para Programar';
+      document.getElementById('inGoalVal').value = '2500';
+      updateAppFromForm();
+      await wait(650);
+      showLab('app');
+      beep(660, 0.12);
+    }
+
+    function pickPillar(idx, btn) {
+      document.querySelectorAll('.pillar-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('pillarDetail').textContent = PILLAR_INFO[idx];
+      const token = ++runToken;
+      speakAsync(PILLAR_INFO[idx].replace(/^[^0-9]+/, ''), token);
+    }
+
+    function renderDots() {
+      document.getElementById('dotsNav').innerHTML = STEPS.map((s, i) => `
+        <button class="step-dot ${i===step?'active':''} ${doneSteps.has(i)?'done':''}" onclick="goStep(${i})">
+          ${doneSteps.has(i) ? '✓ ' : ''}${s.label}
+        </button>
+      `).join('');
+    }
+
+    function renderStep(speakNow = true) {
+      stopAllVoice();
+      const s = STEPS[step];
+      document.getElementById('stepTitle').textContent = s.title;
+      document.getElementById('profSpeech').textContent = s.speech;
+      document.getElementById('profBody').innerHTML = s.render();
+      document.getElementById('btnBack').disabled = step === 0;
+      document.getElementById('btnNext').textContent = s.nextLabel;
+      renderDots();
+
+      if (step === 1) showLab('app');
+      else if (step === 4) showLab('intent');
+      else if (step === 5) { showLab('ai'); runAIBuild(); }
+
+      if (speakNow) {
+        if (step === 0) runIntroTour();
+        else speakAsync(s.speech, ++runToken);
+      }
+    }
+
+    function goStep(i) {
+      step = Math.max(0, Math.min(STEPS.length - 1, i));
+      renderStep(true);
+    }
+
+    function prevStep() { if (step > 0) goStep(step - 1); }
+
+    function nextStep() {
+      doneSteps.add(step);
+      if (step < STEPS.length - 1) {
+        goStep(step + 1);
+      } else {
+        renderDots();
+        confetti();
+        const msg = 'Parabéns! Você concluiu a Aula 1 do Dev do Futuro com Paradigma I.D.D.!';
+        document.getElementById('profSpeech').textContent = msg;
+        speakAsync(msg, ++runToken);
+      }
+    }
+
+    function replayCurrent() {
+      if (step === 0) runIntroTour();
+      else speakAsync(STEPS[step].speech, ++runToken);
+    }
+
+    document.getElementById('btnAudio').onclick = (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.textContent = voiceEnabled ? '🔊 Voz' : '🔇 Mudo';
+      if (!voiceEnabled) stopAllVoice();
+    };
+
+    function confetti() {
+      const c = document.getElementById('confetti');
+      const ctx = c.getContext('2d');
+      c.width = innerWidth; c.height = innerHeight;
+      const p = Array.from({ length: 80 }, () => ({
+        x: Math.random() * c.width, y: -20 - Math.random() * 180,
+        r: 5 + Math.random() * 4, vy: 2.8 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2,
+        col: ['#5b8cff', '#22d3ee', '#22c55e', '#f59e0b'][Math.floor(Math.random() * 4)]
+      }));
+      let f = 0;
+      (function loop() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        p.forEach(o => { o.x += o.vx; o.y += o.vy; ctx.fillStyle = o.col; ctx.fillRect(o.x, o.y, o.r, o.r); });
+        if (++f < 130) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, c.width, c.height);
+      })();
+    }
+
+    // INIT — Professor-IA inicia imediatamente na Introdução (Etapa 0)
+    updateAppFromForm();
+    if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    renderStep(false);
+    setTimeout(() => { if (step === 0) runIntroTour(); }, 300);
+
+    document.addEventListener('pointerdown', ev => {
+      if (autoplayBlocked && step === 0 && !ev.target.closest('button, input, textarea, .simple-item')) {
+        autoplayBlocked = false;
+        runIntroTour();
+      }
+    }, { once: true });
+  </script>
+  <script src="./aulas-kit.js" data-aula="01"></script>
+</body>
+</html>
