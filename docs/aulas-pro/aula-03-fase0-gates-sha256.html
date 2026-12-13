@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 03 Pro — Fase 0: MER/UML, Cadeia SHA-256 & Gates</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 03 • FASE 0 &amp; INTEGRIDADE</span>
+      <h1>Fase 0: MER/UML, Confirm-Once e Cadeia SHA-256</h1>
+      <p>Por que o IDD congela decisões arquiteturais antes da primeira linha de código e como <code>idd fase0 gate1</code> detecta qualquer adulteração retroativa via hash SHA-256.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ Real: idd fase0 gate1 racha-conta (53 decisões SHA-256)</span>
+        <span class="pro-tag impl">✅ Real: idd fase0 gate2 racha-conta</span>
+        <span class="pro-tag impl">✅ Real: livro-de-recusas.test.ts (10/10)</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. O Papel do Gate 1 e Gate 2 na Fase 0</h2>
+      <p>No piloto <code>fase0/racha-conta</code>, nenhuma classe de domínio (<code>Mesa.ts</code>, <code>Pagamento.ts</code>) é aceita sem passar por dois portões determinísticos:</p>
+      <ul>
+        <li><strong>Gate 1 (Decisões &amp; Integridade):</strong> verifica que todas as 53 decisões registradas em Confirm-Once possuem hash SHA-256 íntegro, impedindo que um agente altere silenciosamente uma premissa para facilitar o código.</li>
+        <li><strong>Gate 2 (Modelagem &amp; Contratos):</strong> valida a coerência estrutural entre MER/UML, contratos e critérios de recusa antes da implementação.</li>
+      </ul>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Laboratório: Cadeia SHA-256 Real (Tamper Detection)</h2>
+      <p>As 3 decisões abaixo formam uma mini-cadeia onde cada bloco inclui o hash do bloco anterior. Edite <strong>1 único caractere</strong> em qualquer decisão e clique em <strong>Verificar Gate 1</strong> para ver o SHA-256 real (<code>crypto.subtle.digest</code>) quebrar a cadeia.</p>
+      <div class="pro-grid">
+        <div class="pro-card">
+          <h3>DEC-001 (Dinheiro)</h3>
+          <input id="d1" class="pro-input" value="Valores monetários armazenados em centavos inteiros (number seguro)." />
+          <div id="h1" class="pro-output" style="font-size:0.75rem"></div>
+        </div>
+        <div class="pro-card">
+          <h3>DEC-002 (Encapsulamento)</h3>
+          <input id="d2" class="pro-input" value="Itens da Mesa só podem ser alterados via métodos de domínio." />
+          <div id="h2" class="pro-output" style="font-size:0.75rem"></div>
+        </div>
+        <div class="pro-card">
+          <h3>DEC-003 (Fechamento)</h3>
+          <input id="d3" class="pro-input" value="Mesa fechada recusa novos lançamentos e registra no Livro de Recusas." />
+          <div id="h3" class="pro-output" style="font-size:0.75rem"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button type="button" class="pro-btn primary" id="btn-seal">🔒 Selar Baseline (Confirm-Once)</button>
+        <button type="button" class="pro-btn" id="btn-check">▶ Verificar Gate 1</button>
+      </div>
+      <div id="gate-out" class="pro-output"></div>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-02-yaml-contratos-dicionario.html">← Aula 02: Contratos YAML</a>
+      <a class="pro-btn primary" href="./aula-04-ast-eslint-lsp.html">Aula 04: AST, ESLint &amp; LSP →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="03"></script>
+  <script>
+    (function () {
+      async function sha256(str) {
+        if (window.crypto && crypto.subtle) {
+          const buf = new TextEncoder().encode(str);
+          const digest = await crypto.subtle.digest('SHA-256', buf);
+          return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+        // Fallback determinístico simples caso contexto não-seguro bloqueie crypto.subtle
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return 'fnv1a-' + (h >>> 0).toString(16).padStart(8, '0');
+      }
+
+      const d1 = document.getElementById('d1');
+      const d2 = document.getElementById('d2');
+      const d3 = document.getElementById('d3');
+      const h1 = document.getElementById('h1');
+      const h2 = document.getElementById('h2');
+      const h3 = document.getElementById('h3');
+      const out = document.getElementById('gate-out');
+
+      let sealed = null;
+
+      async function computeChain() {
+        const c1 = await sha256('GENESIS|' + d1.value);
+        const c2 = await sha256(c1 + '|' + d2.value);
+        const c3 = await sha256(c2 + '|' + d3.value);
+        h1.textContent = 'sha256: ' + c1.slice(0, 24) + '...';
+        h2.textContent = 'sha256: ' + c2.slice(0, 24) + '...';
+        h3.textContent = 'sha256: ' + c3.slice(0, 24) + '...';
+        return [c1, c2, c3];
+      }
+
+      async function seal() {
+        sealed = await computeChain();
+        out.className = 'pro-output ok';
+        out.textContent = '🔒 Baseline Confirm-Once selada. Agora edite qualquer texto acima e clique em "Verificar Gate 1".';
+      }
+
+      async function check() {
+        const cur = await computeChain();
+        if (!sealed) {
+          await seal();
+          return;
+        }
+        const broken = [];
+        for (let i = 0; i < 3; i++) {
+          if (cur[i] !== sealed[i]) broken.push(`DEC-00${i + 1}`);
+        }
+        if (broken.length === 0) {
+          out.className = 'pro-output ok';
+          out.textContent = '✅ GATE 1 PASS (exit 0): todas as 3 decisões mantêm integridade SHA-256.';
+        } else {
+          out.className = 'pro-output err';
+          out.textContent = `❌ GATE 1 FAIL (exit 1): adulteração detectada em ${broken.join(' -> ')} (propagação em cadeia).`;
+        }
+      }
+
+      document.getElementById('btn-seal').addEventListener('click', seal);
+      document.getElementById('btn-check').addEventListener('click', check);
+      seal();
+    })();
+  </script>
+</body>
+</html>

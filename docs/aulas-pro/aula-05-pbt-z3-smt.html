@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 05 Pro — Verificação Forte: PBT (fast-check) & Z3 SMT</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 05 • PBT &amp; SMT (ROADMAP E05)</span>
+      <h1>Verificação Forte: Property-Based Testing (<code>fast-check</code>) &amp; Z3 SMT</h1>
+      <p>Por que 3 testes unitários de exemplo não bastam para invariantes financeiras e como a entrega <strong>E05</strong> combina 10.000 iterações de PBT com provas <code>UNSAT</code> em Z3.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag road">🔭 Roadmap Fable: Entrega E05 (Trilha A Motor + Trilha B Piloto)</span>
+        <span class="pro-tag lim">⚠️ Limite: Z3 prova o modelo, não a fidelidade do modelo ao runtime</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. Exemplo Real: Por Que Float Quebra e Centavos Inteiros Salvam</h2>
+      <p>Em divisão de conta (<code>racha-conta</code>), uma implementação ingênua em ponto flutuante (<code>Math.round((total / n) * 100) / 100</code>) viola a invariante <code>INV-001</code> (a soma das partes deve ser exatamente igual ao total da mesa) para certos valores de <code>total</code> e <code>n</code>.</p>
+      <div class="pro-grid">
+        <div class="pro-card">
+          <h3>Laboratório PBT + Shrinking (no navegador)</h3>
+          <p style="font-size:0.88rem;color:var(--muted)">Execute 500 casos aleatórios contra a implementação com <code>float</code> vs. a implementação em centavos inteiros com distribuição de resto.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="pro-btn primary" id="run-buggy">▶ Rodar PBT (Implementação Float)</button>
+            <button type="button" class="pro-btn" id="run-fixed">▶ Rodar PBT (Centavos + Resto)</button>
+          </div>
+          <div id="pbt-out" class="pro-output">Clique em um botão acima para rodar o gerador PBT.</div>
+        </div>
+        <div class="pro-card">
+          <h3>Modelo SMT-LIB2 (Z3) para <code>INV-001</code></h3>
+          <pre><code>; Prova de conservação de centavos na divisão entre N pessoas
+(declare-const total Int)
+(declare-const n Int)
+(declare-const base Int)
+(declare-const resto Int)
+
+(assert (>= total 0))
+(assert (>= n 1))
+(assert (= base (div total n)))
+(assert (= resto (mod total n)))
+
+; Negação da invariante: existe caso onde soma != total?
+(assert (not (= (+ (* base n) resto) total)))
+(check-sat)
+; Resultado esperado do Z3: unsat (nenhum contraexemplo existe)</code></pre>
+        </div>
+      </div>
+      <div class="pro-callout warn">
+        <strong>Honestidade Epistêmica sobre Z3:</strong> <code>UNSAT</code> prova que a propriedade vale <em>no modelo lógico fornecido ao solver</em>. Se o código TypeScript tiver um bug de tradução entre o modelo e a implementação, o Z3 não enxerga isso sozinho — por isso E05 combina <strong>Z3</strong> (prova no modelo) + <strong>fast-check</strong> (estresse no código real).
+      </div>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-04-ast-eslint-lsp.html">← Aula 04: AST, ESLint &amp; LSP</a>
+      <a class="pro-btn primary" href="./aula-06-ci-github-actions-store.html">Aula 06: GitHub Actions, CODEOWNERS &amp; SQLite →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="05"></script>
+  <script>
+    (function () {
+      const out = document.getElementById('pbt-out');
+
+      function splitFloatBuggy(totalCentavos, n) {
+        const parte = Math.round((totalCentavos / 100 / n) * 100);
+        return Array(n).fill(parte);
+      }
+
+      function splitCentavosExact(totalCentavos, n) {
+        const base = Math.floor(totalCentavos / n);
+        const resto = totalCentavos % n;
+        const arr = [];
+        for (let i = 0; i < n; i++) arr.push(base + (i < resto ? 1 : 0));
+        return arr;
+      }
+
+      function runPbt(fn, label) {
+        let counter = null;
+        for (let i = 0; i < 500; i++) {
+          const total = Math.floor(Math.random() * 50000) + 1;
+          const n = Math.floor(Math.random() * 12) + 1;
+          const parts = fn(total, n);
+          const sum = parts.reduce((a, b) => a + b, 0);
+          if (sum !== total) {
+            counter = { iter: i + 1, total, n, sum, parts };
+            break;
+          }
+        }
+        if (!counter) {
+          out.className = 'pro-output ok';
+          out.textContent = `✅ PBT PASS (${label}): 500/500 casos aleatórios preservaram INV-001 (soma === total).`;
+          return;
+        }
+        // Shrinking simples para encontrar menor contraexemplo
+        let minT = counter.total;
+        let minN = counter.n;
+        for (let n = 1; n <= minN; n++) {
+          for (let t = 1; t <= Math.min(minT, 200); t++) {
+            const s = fn(t, n).reduce((a, b) => a + b, 0);
+            if (s !== t) { minT = t; minN = n; break; }
+          }
+          if (fn(minT, minN).reduce((a, b) => a + b, 0) !== minT) break;
+        }
+        const minSum = fn(minT, minN).reduce((a, b) => a + b, 0);
+        out.className = 'pro-output err';
+        out.textContent = [
+          `❌ PBT FAIL (${label}) na iteração #${counter.iter}!`,
+          `Contraexemplo original: total=${counter.total}¢, n=${counter.n} -> soma=${counter.sum}¢ (drift=${counter.sum - counter.total}¢)`,
+          `Contraexemplo após Shrinking: total=${minT}¢, n=${minN} -> soma=${minSum}¢ (drift=${minSum - minT}¢)`
+        ].join('\n');
+      }
+
+      document.getElementById('run-buggy').addEventListener('click', () => runPbt(splitFloatBuggy, 'Float'));
+      document.getElementById('run-fixed').addEventListener('click', () => runPbt(splitCentavosExact, 'Centavos+Resto'));
+    })();
+  </script>
+</body>
+</html>

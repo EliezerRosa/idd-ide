@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 01 Pro — Arquitetura IDD & Honestidade Epistêmica</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 01 • ARQUITETURA & EPISTEMOLOGIA</span>
+      <h1>Arquitetura IDD, Monorepo Real e Fronteira de Confiança</h1>
+      <p>O que o Intent-Driven Development efetivamente impõe sobre código gerado por LLMs, como o monorepo <code>idd-ide</code> está estruturado hoje e onde terminam as garantias mecânicas.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ Implementado: CLI + ESLint AST + LSP + Fase 0</span>
+        <span class="pro-tag road">🔭 Roadmap: E05 (PBT/Z3) .. E10</span>
+        <span class="pro-tag lim">⚠️ Fronteira: Verificação ≠ Validação</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. O Problema de Engenharia: Geração Probabilística sem Contrato</h2>
+      <p>LLMs geram código plausível em alta velocidade, mas operam sem memória formal de invariantes entre sessões. Sem uma camada determinística entre o prompt e o merge, três falhas recorrentes aparecem em produção:</p>
+      <ul>
+        <li><strong>Drift semântico silencioso:</strong> o código compila e passa em testes superficiais, mas viola regras de negócio implícitas.</li>
+        <li><strong>Auto-relaxamento da régua:</strong> ao encontrar um teste falhando, o agente altera o teste ou a regra de lint em vez de corrigir o defeito.</li>
+        <li><strong>Ilusão de cobertura:</strong> relatórios otimistas gerados pelo próprio modelo sem execução verificável.</li>
+      </ul>
+      <div class="pro-callout">
+        <strong>Pipeline estrutural do IDD:</strong> <code>Intenção (YAML/MD)</code> → <code>Decisões &amp; Dicionário (Fase 0 / SHA-256)</code> → <code>Código (TS/Backend)</code> → <code>Cerca Estática (AST/LSP) + Verificação (CLI/CI/PBT/Z3)</code> → <code>Memória Auditável (Git + SQLite)</code>.
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Laboratório: Inspetor de Camadas do Monorepo <code>idd-ide</code></h2>
+      <p>Clique em cada camada abaixo para inspecionar o que existe em código real hoje, qual comando a verifica e quais são suas limitações técnicas explícitas.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px" id="layer-btns">
+        <button type="button" class="pro-btn primary" data-layer="cli">1. CLI &amp; SQLite Store</button>
+        <button type="button" class="pro-btn" data-layer="eslint">2. eslint-plugin-idd (AST)</button>
+        <button type="button" class="pro-btn" data-layer="lsp">3. LSP Server (idd-core)</button>
+        <button type="button" class="pro-btn" data-layer="fase0">4. Fase 0 (racha-conta)</button>
+        <button type="button" class="pro-btn" data-layer="roadmap">5. Roadmap Fable (E05–E10)</button>
+      </div>
+      <div id="layer-out" class="pro-output"></div>
+    </section>
+
+    <section class="pro-section">
+      <h2>3. Matriz Honesta: Verificação × Validação</h2>
+      <table class="pro-table">
+        <thead>
+          <tr><th>Dimensão</th><th>Pergunta</th><th>Quem garante?</th><th>Limite real</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Verificação</strong></td>
+            <td>O código obedece ao contrato, ao dicionário e às invariantes declaradas?</td>
+            <td>Ferramentas determinísticas (<code>tsc --strict</code>, ESLint AST, <code>idd verify</code>, PBT, Z3, CI).</td>
+            <td>Só enxerga o que foi formalizado; AST pode sofrer contornos por aliasing/reflexão.</td>
+          </tr>
+          <tr>
+            <td><strong>Validação</strong></td>
+            <td>O contrato descreve o que o negócio e o usuário realmente precisam?</td>
+            <td>Engenheiro / especialista de domínio (ratificação humana).</td>
+            <td>Não é mecanizável; um contrato errado 100% verificado produz um bug determinístico.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./index.html">← Voltar à Trilha Pro</a>
+      <a class="pro-btn primary" href="./aula-02-yaml-contratos-dicionario.html">Aula 02: YAML, Schemas &amp; Dicionário →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="01"></script>
+  <script>
+    (function () {
+      const LAYERS = {
+        cli: [
+          'CAMADA: cli/ (Motor CLI + SQLite local)',
+          'STATUS: ✅ Implementado e verificado (42 suítes / 1.147 testes; livro-de-recusas.test.ts 10/10)',
+          'COMANDOS REAIS:',
+          '  • idd dictionary check --strict   (18 termos, 0 avisos, exit 0)',
+          '  • idd verify --project            (141 arquivos analisados, 0 imports ilegais)',
+          '  • idd verify --fail-on=critical   (15 intenções, 0 drifts críticos)',
+          'LIMITAÇÕES: Roda sobre contratos e estrutura declarados; não substitui revisão humana de requisitos.'
+        ].join('\n'),
+        eslint: [
+          'CAMADA: packages/eslint-plugin-idd (Cerca Estática AST)',
+          'STATUS: ✅ Implementado (4 suítes / 45 testes; controle negativo [INV-ENCAP-01])',
+          'COMO OPERA: Visitantes ESTree/TypeScript-ESLint detectam mutação direta e violação de fronteiras.',
+          'LIMITAÇÕES: Análise intraprocedural/sintática pode ser contornada por aliasing indireto, Reflect.set ou `as any`.'
+        ].join('\n'),
+        lsp: [
+          'CAMADA: extensions/idd-core (Language Server Protocol — E03.5)',
+          'STATUS: ✅ Implementado (dist/extension.js + dist/lsp/server.js --stdio com teste E2E real)',
+          'COMO OPERA: Recebe documentos via JSON-RPC/stdio e publica diagnósticos de contrato na IDE.',
+          'LIMITAÇÕES: Depende de o editor suportar cliente LSP; no CI, o gate autoritativo continua sendo a CLI.'
+        ].join('\n'),
+        fase0: [
+          'CAMADA: fase0/racha-conta (Piloto de Domínio — E04)',
+          'STATUS: ✅ Implementado (gate1: 53 decisões SHA-256; gate2 verde; tsc --strict 0 erros; 16 testes)',
+          'COMO OPERA: Encadeia decisões de domínio antes da implementação de Mesa.ts e Pagamento.ts.',
+          'LIMITAÇÕES: Prova formal Z3 e PBT de 10.000 iterações sobre INV-001..INV-005 pertencem à entrega E05.'
+        ].join('\n'),
+        roadmap: [
+          'CAMADA: Plano Fable — Entregas E05 a E10 (NÃO implementadas ainda)',
+          '  • E05 (Trilha A/B): Arcabouço genérico PBT (fast-check) + Z3 UNSAT + prova piloto racha-conta',
+          '  • E06 (Trilha A): SHALA Deep (análise semântica profunda)',
+          '  • E07 (Trilha A): DAV + Fé Bayesiana com proteção contra não-estacionaridade',
+          '  • E08–E10 (Trilha A/B): graphify open source, CI determinístico + CODEOWNERS, fronteira Frontend/PWA (R5)'
+        ].join('\n')
+      };
+
+      const out = document.getElementById('layer-out');
+      const btns = document.getElementById('layer-btns');
+      function show(k) {
+        out.textContent = LAYERS[k] || '';
+        btns.querySelectorAll('button').forEach((b) => {
+          b.classList.toggle('primary', b.getAttribute('data-layer') === k);
+        });
+      }
+      btns.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-layer]');
+        if (b) show(b.getAttribute('data-layer'));
+      });
+      show('cli');
+    })();
+  </script>
+</body>
+</html>

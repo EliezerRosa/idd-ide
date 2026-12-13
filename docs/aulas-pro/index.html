@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDD Pro — Trilha de Engenharia Avançada (Aulas 01 a 07)</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+  <style>
+    .pro-progress-bar {
+      width: 100%;
+      height: 10px;
+      background: #0a1020;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 8px;
+    }
+    .pro-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.25s ease;
+    }
+    .pro-lesson-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .pro-lesson-card.done { border-color: rgba(52, 211, 153, 0.55); }
+    .pro-lesson-card h3 { margin: 4px 0 6px; font-size: 1.06rem; }
+    .pro-lesson-card p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">IDD PRO • ENGENHEIROS SÊNIOR &amp; ARQUITETOS</span>
+      <h1>Intent-Driven Development — Trilha Técnica Avançada</h1>
+      <p>7 aulas interativas voltadas para profissionais de engenharia de software: contratos YAML, JSON Schema, cadeias SHA-256, AST/ESLint/LSP, Property-Based Testing (<code>fast-check</code>), Z3 SMT, GitHub Actions, <code>CODEOWNERS</code> e aplicação sem extensão em qualquer stack.</p>
+      <div class="pro-progress-bar"><div class="pro-progress-fill" id="idx-fill"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:0.84rem;color:var(--muted)">
+        <span id="idx-status">Progresso nos Desafios Sênior: 0 / 7</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="pro-btn" id="idx-btn-gloss">📖 Abrir Glossário Técnico (40 termos)</button>
+          <button type="button" class="pro-btn" id="idx-btn-reality">🧪 Ver Código Real × Roadmap</button>
+          <button type="button" class="pro-btn ghost" id="idx-btn-reset">Resetar progresso</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="pro-grid" id="idx-grid">
+      <article class="pro-lesson-card" data-id="01">
+        <div>
+          <span class="pro-tag impl">✅ Implementado</span>
+          <h3>01. Arquitetura IDD &amp; Honestidade Epistêmica</h3>
+          <p>Anatomia real do monorepo <code>idd-ide</code>, inspetor interativo de camadas e a fronteira entre Verificação e Validação.</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-01-arquitetura-idd.html">Abrir Aula 01 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="02">
+        <div>
+          <span class="pro-tag impl">✅ Implementado</span>
+          <h3>02. Contratos YAML, Schemas &amp; Dicionário Ubíquo</h3>
+          <p>Armadilhas reais de YAML 1.1 (Norway problem, tabs, blocos <code>|</code>/<code>&gt;</code>) e linter ao vivo contra o dicionário estrito.</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-02-yaml-contratos-dicionario.html">Abrir Aula 02 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="03">
+        <div>
+          <span class="pro-tag impl">✅ Implementado (E04)</span>
+          <h3>03. Fase 0: MER/UML, Cadeia SHA-256 &amp; Gates</h3>
+          <p>Confirm-Once, <code>gate1</code>/<code>gate2</code> e laboratório com <code>crypto.subtle.digest('SHA-256')</code> detectando adulteração em cadeia.</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-03-fase0-gates-sha256.html">Abrir Aula 03 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="04">
+        <div>
+          <span class="pro-tag impl">✅ Implementado (E03.5)</span>
+          <h3>04. Cerca Estática: AST, <code>eslint-plugin-idd</code> &amp; LSP</h3>
+          <p>Regras ESTree (<code>[INV-ENCAP-01]</code>), servidor LSP JSON-RPC e Bypass Lab (aliasing, <code>Reflect.set</code>, <code>as any</code>).</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-04-ast-eslint-lsp.html">Abrir Aula 04 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="05">
+        <div>
+          <span class="pro-tag road">🔭 Roadmap E05</span>
+          <h3>05. Verificação Forte: PBT (<code>fast-check</code>) &amp; Z3 SMT</h3>
+          <p>Executor PBT + shrinking no navegador contra bug de ponto flutuante e modelo SMT-LIB2 <code>UNSAT</code> para <code>INV-001</code>.</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-05-pbt-z3-smt.html">Abrir Aula 05 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="06">
+        <div>
+          <span class="pro-tag road">🔭 Roadmap E09 / E10</span>
+          <h3>06. GitHub Actions, <code>CODEOWNERS</code> &amp; SQLite</h3>
+          <p>Workflow determinístico de PR, proteção contra auto-alteração da régua, SQLite local e fronteira Frontend/PWA (R5).</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-06-ci-github-actions-store.html">Abrir Aula 06 →</a>
+      </article>
+
+      <article class="pro-lesson-card" data-id="07">
+        <div>
+          <span class="pro-tag impl">✅ Pronto para Produção</span>
+          <h3>07. Aplicando IDD Hoje em Qualquer Stack (Sem Extensão)</h3>
+          <p>Gerador multi-stack (TS, Python, Go, Java) de <code>intent.yaml</code>, GitHub Actions, <code>CODEOWNERS</code> e Prompt de Auditoria em 2.º chat.</p>
+        </div>
+        <a class="pro-btn primary" href="./aula-07-pipeline-pro-sem-extensao.html">Abrir Aula 07 →</a>
+      </article>
+    </section>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="index"></script>
+  <script>
+    (function () {
+      function renderProgress() {
+        const kit = window.IDDProKit;
+        if (!kit) return;
+        const prog = kit.loadProgress();
+        const ids = ['01', '02', '03', '04', '05', '06', '07'];
+        let done = 0;
+        ids.forEach((id) => {
+          const ok = !!prog[id];
+          if (ok) done++;
+          const card = document.querySelector(`.pro-lesson-card[data-id="${id}"]`);
+          if (card) card.classList.toggle('done', ok);
+        });
+        document.getElementById('idx-fill').style.width = Math.round((done / ids.length) * 100) + '%';
+        document.getElementById('idx-status').textContent = `Progresso nos Desafios Sênior: ${done} / ${ids.length}`;
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        renderProgress();
+        document.getElementById('idx-btn-gloss').addEventListener('click', () => window.IDDProKit && window.IDDProKit.openGlossary());
+        document.getElementById('idx-btn-reality').addEventListener('click', () => window.IDDProKit && window.IDDProKit.openReality());
+        document.getElementById('idx-btn-reset').addEventListener('click', () => {
+          if (window.IDDProKit) {
+            window.IDDProKit.saveProgress({});
+            renderProgress();
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
