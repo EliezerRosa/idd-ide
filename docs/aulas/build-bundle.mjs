@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+/**
+ * Empacota todo o curso de docs/aulas/ (index.html + Aulas 01 a 07 + aulas-kit.css/js)
+ * em um único arquivo HTML autossuficiente para envio via WhatsApp / e-mail / off-line.
+ *
+ * Uso: node docs/aulas/build-bundle.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OUT_FILE = path.join(__dirname, 'IDD-Curso-Completo-Aulas-01-a-07.html');
+
+const PAGE_FILES = [
+  'index.html',
+  'aula-01-dev-do-futuro-idd.html',
+  'aula-02-pipeline-idd-ide.html',
+  'aula-03-etapa1-mer-uml.html',
+  'aula-04-intent-engine.html',
+  'aula-05-cerca-e-drift.html',
+  'aula-06-grafo-store-loop.html',
+  'aula-07-idd-sem-extensao.html',
+];
+
+const kitCss = fs.readFileSync(path.join(__dirname, 'aulas-kit.css'), 'utf8');
+const kitJs = fs.readFileSync(path.join(__dirname, 'aulas-kit.js'), 'utf8');
+
+const pages = {};
+for (const file of PAGE_FILES) {
+  pages[file] = fs.readFileSync(path.join(__dirname, file), 'utf8');
+}
+
+const payload = {
+  version: '2026-12-13',
+  entry: 'index.html',
+  kitCss,
+  kitJs,
+  pages,
+};
+
+// Escapa </script para não encerrar prematuramente a tag <script type="application/json">
+const safeJson = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
+
+const shellHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDD na Prática — Curso Completo (Aulas 01 a 07)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b1020;
+      color: #e5e7eb;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    #idd-stage {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      border: 0;
+      display: block;
+      background: #0b1020;
+    }
+    #idd-fallback {
+      padding: 24px;
+      max-width: 680px;
+      margin: 40px auto;
+      line-height: 1.6;
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <div id="idd-fallback">
+      <h2>JavaScript necessário</h2>
+      <p>Este arquivo contém as 7 aulas interativas do curso IDD. Abra-o em um navegador (Chrome, Edge, Firefox ou Safari). Se estiver no iPhone pelo WhatsApp, toque em Compartilhar e escolha abrir no Safari ou salvar em Arquivos.</p>
+    </div>
+  </noscript>
+  <iframe id="idd-stage" title="Curso IDD — Aulas 01 a 07"></iframe>
+
+  <script id="idd-bundle-data" type="application/json">${safeJson}</script>
+  <script>
+    (function () {
+      const dataEl = document.getElementById('idd-bundle-data');
+      const stage = document.getElementById('idd-stage');
+      if (!dataEl || !stage) return;
+
+      const BUNDLE = JSON.parse(dataEl.textContent);
+      const VALID_PAGES = new Set(Object.keys(BUNDLE.pages));
+      const memoryStore = {};
+
+      // Ponte injetada dentro de cada aula para:
+      // 1) Interceptar cliques em ./aula-0X-...html e ./index.html
+      // 2) Sincronizar progresso em memória caso localStorage esteja bloqueado (ex.: content://)
+      const bridgeScript = [
+        '<script>',
+        '(function(){',
+        '  document.addEventListener("click", function(ev){',
+        '    var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;',
+        '    if (!a) return;',
+        '    var href = a.getAttribute("href") || "";',
+        '    if (href.startsWith("./") || href.endsWith(".html")) {',
+        '      var clean = href.replace(/^\\.\\//, "").split("#")[0].split("?")[0];',
+        '      if (clean && clean.endsWith(".html")) {',
+        '        ev.preventDefault();',
+        '        window.parent.postMessage({ type: "idd-bundle-nav", page: clean }, "*");',
+        '      }',
+        '    }',
+        '  }, true);',
+        '})();',
+        '<\\/script>'
+      ].join('\\n');
+
+      function buildPageHtml(pageName) {
+        let html = BUNDLE.pages[pageName] || BUNDLE.pages[BUNDLE.entry];
+        const safeCss = BUNDLE.kitCss.replace(/<\\/style/gi, '<\\\\/style');
+        const safeJs = BUNDLE.kitJs.replace(/<\\/script/gi, '<\\\\/script');
+
+        // Inline aulas-kit.css
+        html = html.replace(
+          /<link\\s+rel=["']stylesheet["']\\s+href=["']\\.\\/aulas-kit\\.css["']\\s*\\/?>/i,
+          '<style>\\n' + safeCss + '\\n</style>'
+        );
+
+        // Inline aulas-kit.js preservando data-aula="..."
+        html = html.replace(
+          /<script\\s+src=["']\\.\\/aulas-kit\\.js["']([^>]*)><\\/script>/i,
+          function (_, attrs) {
+            return bridgeScript + '\\n<script' + attrs + '>\\n' + safeJs + '\\n<\\/script>';
+          }
+        );
+
+        return html;
+      }
+
+      let currentPage = null;
+
+      function openPage(pageName, pushHash) {
+        const target = VALID_PAGES.has(pageName) ? pageName : BUNDLE.entry;
+        currentPage = target;
+        stage.srcdoc = buildPageHtml(target);
+        if (pushHash !== false) {
+          try {
+            if (window.location.hash !== '#' + target) {
+              window.location.hash = target;
+            }
+          } catch (_) {}
+        }
+      }
+
+      window.addEventListener('message', function (ev) {
+        const msg = ev && ev.data;
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'idd-bundle-nav' && VALID_PAGES.has(msg.page)) {
+          openPage(msg.page, true);
+        } else if (msg.type === 'idd-bundle-store-set' && msg.key) {
+          memoryStore[msg.key] = msg.value;
+        }
+      });
+
+      window.addEventListener('hashchange', function () {
+        const h = (window.location.hash || '').replace(/^#/, '');
+        if (h && VALID_PAGES.has(h) && h !== currentPage) {
+          openPage(h, false);
+        }
+      });
+
+      const initial = (window.location.hash || '').replace(/^#/, '');
+      openPage(VALID_PAGES.has(initial) ? initial : BUNDLE.entry, false);
+    })();
+  </script>
+</body>
+</html>
+`;
+
+fs.writeFileSync(OUT_FILE, shellHtml, 'utf8');
+const stats = fs.statSync(OUT_FILE);
+console.log(`Bundle gerado: ${OUT_FILE}`);
+console.log(`Páginas embutidas: ${PAGE_FILES.length} (${PAGE_FILES.join(', ')})`);
+console.log(`Tamanho final: ${(stats.size / 1024).toFixed(1)} KB (${stats.size} bytes)`);
