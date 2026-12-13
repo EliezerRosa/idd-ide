@@ -325,8 +325,193 @@
     };
   }
 
+  // Roteiros de narração técnica do Professor com Áudio (por aula)
+  const NARRATIONS = {
+    index: [
+      { title: 'Boas-vindas à Trilha Pro', target: '.pro-hero', text: 'Bem-vindo à Trilha Técnica Avançada de Intent-Driven Development. Aqui tratamos o IDD como disciplina de engenharia determinística sobre código gerado por modelos de linguagem, sem marketing e com foco no que está provado em código.' },
+      { title: 'Como navegar pelas 7 aulas', target: '#idx-grid', text: 'As aulas 1 a 4 cobrem o que já roda hoje no repositório idd-ide: arquitetura, YAML com dicionário estrito, Fase 0 com SHA-256 e cerca estática via AST e LSP. As aulas 5 e 6 detalham o roadmap E05 a E10 com PBT, Z3, GitHub Actions e CODEOWNERS. A aula 7 entrega um gerador pronto para aplicar o protocolo hoje em qualquer stack.' }
+    ],
+    '01': [
+      { title: 'Tese Arquitetural', target: '.pro-hero', text: 'Nesta aula 1, definimos o problema central: LLMs geram código plausível em alta velocidade, mas sem memória formal de invariantes. O IDD coloca contratos versionados, cercas estáticas e verificação determinística entre o prompt e o merge.' },
+      { title: 'Anatomia do Monorepo', target: '#layer-btns', text: 'Use o inspetor de camadas abaixo para separar com clareza o que já está implementado e testado hoje — CLI com SQLite, eslint-plugin-idd, servidor LSP e Fase 0 — do que pertence ao roadmap Fable de E05 a E10.' },
+      { title: 'Verificação versus Validação', target: '.pro-table', text: 'Guarde a distinção epistêmica mais importante do curso: ferramentas determinísticas verificam aderência ao contrato. Mas validar se o contrato expressa a necessidade real do negócio continua sendo responsabilidade humana.' }
+    ],
+    '02': [
+      { title: 'Contratos em YAML sem Armadilhas', target: '.pro-hero', text: 'Na aula 2, trabalhamos contratos YAML e Dicionário Ubíquo. YAML é legível para revisão em Pull Request, mas parsers YAML 1.1 escondem armadilhas como o Norway problem, onde valores sem aspas viram booleanos.' },
+      { title: 'Laboratório de Linter', target: '#yaml-input', text: 'Teste os presets no laboratório abaixo. Observe como termos fora do Dicionário Ubíquo e invariantes vagas são bloqueados de forma determinística antes que qualquer linha de código seja gerada.' }
+    ],
+    '03': [
+      { title: 'Fase 0 e Confirm-Once', target: '.pro-hero', text: 'Na aula 3, vemos por que a Fase 0 congela decisões arquiteturais antes da implementação. No piloto racha-conta, o gate1 valida 53 decisões com integridade SHA-256.' },
+      { title: 'Cadeia SHA-256 na Prática', target: '#btn-seal', text: 'No laboratório abaixo, sele a baseline e altere um único caractere em qualquer decisão. Ao clicar em Verificar Gate 1, o SHA-256 real detecta a adulteração e propaga a quebra pela cadeia.' }
+    ],
+    '04': [
+      { title: 'Cerca Estática: AST e LSP', target: '.pro-hero', text: 'Na aula 4, entramos na cerca estática: visitantes AST no eslint-plugin-idd aplicam regras como INV-ENCAP-01, enquanto o servidor LSP entrega diagnósticos via JSON-RPC em tempo real na IDE.' },
+      { title: 'Bypass Lab e Honestidade Técnica', target: '#ast-btns', text: 'Use o Bypass Lab abaixo para ver onde regras AST sintáticas falham: aliasing de referência, Reflect.set e type assertions as any. É por isso que combinamos AST com campos privados reais, tsc strict e testes.' }
+    ],
+    '05': [
+      { title: 'PBT e Z3 SMT (Roadmap E05)', target: '.pro-hero', text: 'Na aula 5, abordamos a entrega E05 do roadmap Fable: Property-Based Testing com fast-check e provas formais UNSAT com o solver Z3.' },
+      { title: 'Laboratório de Shrinking e SMT-LIB2', target: '#run-buggy', text: 'Execute o gerador PBT contra a implementação em ponto flutuante e observe o shrinking reduzir o bug ao menor contraexemplo. Depois compare com o modelo SMT-LIB2 ao lado e lembre: Z3 prova o modelo, não a tradução para o runtime.' }
+    ],
+    '06': [
+      { title: 'GitHub Actions e CODEOWNERS', target: '.pro-hero', text: 'Na aula 6, levamos os checks locais para o GitHub Actions como portão obrigatório de merge. Sem CODEOWNERS e Branch Protection, um agente poderia relaxar o próprio teste ou workflow para deixar o CI verde.' },
+      { title: 'Simulador de PR e Fronteira R5', target: '#ci-btns', text: 'Simule os três cenários de Pull Request abaixo e observe o exit code de cada etapa. Por fim, lembre da fronteira R5: invariantes críticas de negócio devem ser garantidas no backend, nunca apenas no navegador.' }
+    ],
+    '07': [
+      { title: 'IDD Hoje sem Extensão', target: '.pro-hero', text: 'Na aula 7, você vê como adotar o protocolo IDD hoje em produção em qualquer stack — TypeScript, Python, Go ou Java — usando apenas Git, YAML, GitHub Actions, CODEOWNERS e auditoria em um segundo chat limpo.' },
+      { title: 'Gerador Multi-Stack', target: '#st-stack', text: 'Selecione sua stack, informe o nome do serviço e o time CODEOWNERS. O gerador monta na hora os quatro artefatos prontos para copiar ou baixar em Markdown.' }
+    ]
+  };
+
+  function setupProfessor() {
+    const main = document.querySelector('main.pro-wrap');
+    if (!main) return;
+    const steps = NARRATIONS[AULA_ID] || NARRATIONS.index;
+    const hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+    const dock = document.createElement('section');
+    dock.className = 'pro-prof-dock';
+    dock.id = 'pro-prof-dock';
+    dock.innerHTML = `
+      <div class="pro-prof-head">
+        <div class="pro-prof-id">
+          <span class="pro-prof-avatar" id="prof-avatar">🎙️</span>
+          <div>
+            <strong style="display:block;font-size:0.95rem">Professor IDD • Áudio Guiado</strong>
+            <span id="prof-step-title" style="font-size:0.78rem;color:var(--muted)">Bloco 1/${steps.length}: ${steps[0].title}</span>
+          </div>
+        </div>
+        <div class="pro-prof-controls">
+          <button type="button" class="pro-btn" id="prof-prev" title="Bloco anterior">⏮</button>
+          <button type="button" class="pro-btn primary" id="prof-play">▶ Ouvir Aula</button>
+          <button type="button" class="pro-btn" id="prof-next" title="Próximo bloco">⏭</button>
+          <button type="button" class="pro-btn ghost" id="prof-stop" title="Parar áudio">⏹</button>
+          <select id="prof-rate" class="pro-select" style="width:auto;padding:6px 8px;font-size:0.8rem" title="Velocidade da fala">
+            <option value="0.95">0.95x</option>
+            <option value="1.05" selected>1.05x</option>
+            <option value="1.2">1.2x</option>
+            <option value="1.35">1.35x</option>
+          </select>
+        </div>
+      </div>
+      <div class="pro-prof-caption" id="prof-caption">${steps[0].text}</div>
+      <div class="pro-prof-meta">
+        <span id="prof-voice-info">${hasSpeech ? 'Voz: detectando pt-BR do navegador...' : '⚠️ Web Speech API indisponível neste navegador — acompanhe pela legenda acima.'}</span>
+        <span>Dica: o bloco em leitura destaca a seção correspondente na página.</span>
+      </div>
+    `;
+    main.insertBefore(dock, main.firstChild);
+
+    let idx = 0;
+    let playing = false;
+    let ptVoice = null;
+
+    const avatarEl = document.getElementById('prof-avatar');
+    const titleEl = document.getElementById('prof-step-title');
+    const capEl = document.getElementById('prof-caption');
+    const playBtn = document.getElementById('prof-play');
+    const rateEl = document.getElementById('prof-rate');
+    const voiceInfo = document.getElementById('prof-voice-info');
+
+    function pickVoice() {
+      if (!hasSpeech) return;
+      const voices = window.speechSynthesis.getVoices() || [];
+      ptVoice = voices.find((v) => /pt[-_]BR/i.test(v.lang)) || voices.find((v) => /^pt/i.test(v.lang)) || null;
+      if (ptVoice) {
+        voiceInfo.textContent = `Voz ativa: ${ptVoice.name} (${ptVoice.lang})`;
+      } else if (voices.length > 0) {
+        voiceInfo.textContent = 'Aviso: voz pt-BR não encontrada; usando voz padrão do sistema + legenda.';
+      }
+    }
+    if (hasSpeech) {
+      pickVoice();
+      window.speechSynthesis.onvoiceschanged = pickVoice;
+    }
+
+    function clearSpotlight() {
+      document.querySelectorAll('.pro-spotlight').forEach((el) => el.classList.remove('pro-spotlight'));
+    }
+
+    function renderStep(scroll) {
+      const s = steps[idx];
+      titleEl.textContent = `Bloco ${idx + 1}/${steps.length}: ${s.title}`;
+      capEl.textContent = s.text;
+      clearSpotlight();
+      if (s.target) {
+        const el = document.querySelector(s.target);
+        if (el) {
+          el.classList.add('pro-spotlight');
+          if (scroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }
+
+    function stopSpeech() {
+      playing = false;
+      avatarEl.classList.remove('speaking');
+      playBtn.textContent = '▶ Ouvir Aula';
+      if (hasSpeech) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+    }
+
+    function speakCurrent() {
+      renderStep(true);
+      if (!hasSpeech) return;
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+      const u = new SpeechSynthesisUtterance(steps[idx].text);
+      u.lang = (ptVoice && ptVoice.lang) || 'pt-BR';
+      if (ptVoice) u.voice = ptVoice;
+      u.rate = Number(rateEl.value) || 1.05;
+      u.onstart = () => {
+        playing = true;
+        avatarEl.classList.add('speaking');
+        playBtn.textContent = '⏸ Pausar';
+      };
+      u.onend = () => {
+        if (!playing) return;
+        if (idx + 1 < steps.length) {
+          idx++;
+          speakCurrent();
+        } else {
+          stopSpeech();
+        }
+      };
+      u.onerror = () => stopSpeech();
+      window.speechSynthesis.speak(u);
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (!hasSpeech) {
+        renderStep(true);
+        return;
+      }
+      if (playing) {
+        stopSpeech();
+      } else {
+        speakCurrent();
+      }
+    });
+    document.getElementById('prof-prev').addEventListener('click', () => {
+      idx = Math.max(0, idx - 1);
+      if (playing) speakCurrent(); else renderStep(true);
+    });
+    document.getElementById('prof-next').addEventListener('click', () => {
+      idx = Math.min(steps.length - 1, idx + 1);
+      if (playing) speakCurrent(); else renderStep(true);
+    });
+    document.getElementById('prof-stop').addEventListener('click', () => {
+      stopSpeech();
+      clearSpotlight();
+    });
+    rateEl.addEventListener('change', () => {
+      if (playing) speakCurrent();
+    });
+    window.addEventListener('beforeunload', stopSpeech);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     injectTopbar();
     setupModals();
+    setupProfessor();
   });
 })();
