@@ -31,12 +31,25 @@ for (const file of PAGE_FILES) {
   pages[file] = fs.readFileSync(path.join(__dirname, file), 'utf8');
 }
 
+// Embute os áudios neurais MP3 em base64 (se existirem em docs/aulas-pro/audio/)
+const audio = {};
+const audioDir = path.join(__dirname, 'audio');
+if (fs.existsSync(audioDir)) {
+  for (const f of fs.readdirSync(audioDir).sort()) {
+    if (!f.endsWith('.mp3')) continue;
+    const key = f.replace(/\.mp3$/i, '');
+    const b64 = fs.readFileSync(path.join(audioDir, f)).toString('base64');
+    audio[key] = 'data:audio/mpeg;base64,' + b64;
+  }
+}
+
 const payload = {
   version: '2026-12-13',
   entry: 'index.html',
   kitCss,
   kitJs,
   pages,
+  audio,
 };
 
 const safeJson = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
@@ -114,7 +127,16 @@ const shellHtml = `<!DOCTYPE html>
         html = html.replace(
           /<script\\s+src=["']\\.\\/pro-kit\\.js["']([^>]*)><\\/script>/i,
           function (_, attrs) {
-            return bridgeScript + '\\n<script' + attrs + '>\\n' + safeJs + '\\n<\\/script>';
+            const mAula = attrs.match(/data-aula=["']([^"']+)["']/i);
+            const aulaKey = mAula ? mAula[1] : 'index';
+            const pageAudio = {};
+            if (BUNDLE.audio) {
+              Object.keys(BUNDLE.audio).forEach(function (k) {
+                if (k.startsWith(aulaKey + '_')) pageAudio[k] = BUNDLE.audio[k];
+              });
+            }
+            const audioScript = '<script>window.__IDD_PRO_AUDIO__ = ' + JSON.stringify(pageAudio) + ';<\\/script>';
+            return bridgeScript + '\\n' + audioScript + '\\n<script' + attrs + '>\\n' + safeJs + '\\n<\\/script>';
           }
         );
         return html;

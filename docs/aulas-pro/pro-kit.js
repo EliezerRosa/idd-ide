@@ -395,7 +395,7 @@
       </div>
       <div class="pro-prof-caption" id="prof-caption">${steps[0].text}</div>
       <div class="pro-prof-meta">
-        <span id="prof-voice-info">${hasSpeech ? 'Voz: detectando pt-BR do navegador...' : '⚠️ Web Speech API indisponível neste navegador — acompanhe pela legenda acima.'}</span>
+        <span id="prof-voice-info">Voz neural de estúdio: Antonio Neural (pt-BR • 48 kbps)</span>
         <span>Dica: o bloco em leitura destaca a seção correspondente na página.</span>
       </div>
     `;
@@ -404,6 +404,7 @@
     let idx = 0;
     let playing = false;
     let ptVoice = null;
+    let currentAudio = null;
 
     const avatarEl = document.getElementById('prof-avatar');
     const titleEl = document.getElementById('prof-step-title');
@@ -416,11 +417,6 @@
       if (!hasSpeech) return;
       const voices = window.speechSynthesis.getVoices() || [];
       ptVoice = voices.find((v) => /pt[-_]BR/i.test(v.lang)) || voices.find((v) => /^pt/i.test(v.lang)) || null;
-      if (ptVoice) {
-        voiceInfo.textContent = `Voz ativa: ${ptVoice.name} (${ptVoice.lang})`;
-      } else if (voices.length > 0) {
-        voiceInfo.textContent = 'Aviso: voz pt-BR não encontrada; usando voz padrão do sistema + legenda.';
-      }
     }
     if (hasSpeech) {
       pickVoice();
@@ -449,15 +445,24 @@
       playing = false;
       avatarEl.classList.remove('speaking');
       playBtn.textContent = '▶ Ouvir Aula';
+      if (currentAudio) {
+        try {
+          currentAudio.pause();
+          currentAudio.currentTime = 0;
+        } catch (_) {}
+        currentAudio = null;
+      }
       if (hasSpeech) {
         try { window.speechSynthesis.cancel(); } catch (_) {}
       }
     }
 
-    function speakCurrent() {
-      renderStep(true);
-      if (!hasSpeech) return;
-      try { window.speechSynthesis.cancel(); } catch (_) {}
+    function speakFallbackTTS() {
+      if (!hasSpeech) {
+        stopSpeech();
+        return;
+      }
+      voiceInfo.textContent = 'Fallback: voz local do navegador (speechSynthesis)';
       const u = new SpeechSynthesisUtterance(steps[idx].text);
       u.lang = (ptVoice && ptVoice.lang) || 'pt-BR';
       if (ptVoice) u.voice = ptVoice;
@@ -480,11 +485,58 @@
       window.speechSynthesis.speak(u);
     }
 
-    playBtn.addEventListener('click', () => {
-      if (!hasSpeech) {
-        renderStep(true);
-        return;
+    function speakCurrent() {
+      renderStep(true);
+      if (currentAudio) {
+        try { currentAudio.pause(); } catch (_) {}
+        currentAudio = null;
       }
+      if (hasSpeech) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+
+      const key = `${AULA_ID}_${idx}`;
+      const embedded = window.__IDD_PRO_AUDIO__ && window.__IDD_PRO_AUDIO__[key];
+      const src = embedded || `./audio/${key}.mp3`;
+
+      const audio = new Audio(src);
+      audio.playbackRate = Number(rateEl.value) || 1.05;
+      currentAudio = audio;
+
+      audio.onplay = () => {
+        playing = true;
+        avatarEl.classList.add('speaking');
+        playBtn.textContent = '⏸ Pausar';
+        voiceInfo.textContent = 'Voz neural de estúdio: Antonio Neural (pt-BR • 48 kbps)';
+      };
+      audio.onended = () => {
+        if (!playing || currentAudio !== audio) return;
+        if (idx + 1 < steps.length) {
+          idx++;
+          speakCurrent();
+        } else {
+          stopSpeech();
+        }
+      };
+      audio.onerror = () => {
+        if (currentAudio === audio) {
+          currentAudio = null;
+          speakFallbackTTS();
+        }
+      };
+
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (currentAudio === audio) {
+            currentAudio = null;
+            speakFallbackTTS();
+          }
+        });
+      }
+    }
+
+    playBtn.addEventListener('click', () => {
       if (playing) {
         stopSpeech();
       } else {
@@ -504,7 +556,11 @@
       clearSpotlight();
     });
     rateEl.addEventListener('change', () => {
-      if (playing) speakCurrent();
+      if (currentAudio) {
+        currentAudio.playbackRate = Number(rateEl.value) || 1.05;
+      } else if (playing) {
+        speakCurrent();
+      }
     });
     window.addEventListener('beforeunload', stopSpeech);
   }
