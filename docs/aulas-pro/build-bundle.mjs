@@ -70,10 +70,43 @@ const shellHtml = `<!DOCTYPE html>
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       overflow: hidden;
     }
+    #idd-mobile-bar {
+      position: sticky;
+      top: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #04070f;
+      border-bottom: 1px solid #22314f;
+      font-size: 13px;
+    }
+    #idd-mobile-bar select {
+      flex: 1;
+      max-width: 400px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    #idd-mobile-bar button {
+      background: #172546;
+      color: #e2e8f0;
+      border: 1px solid #3b5588;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
     #idd-stage {
       width: 100%;
-      height: 100vh;
-      height: 100dvh;
+      height: calc(100vh - 46px);
+      height: calc(100dvh - 46px);
       border: 0;
       display: block;
       background: #070b14;
@@ -84,6 +117,19 @@ const shellHtml = `<!DOCTYPE html>
   <noscript>
     <p style="padding:24px;font-family:sans-serif">Ative o JavaScript e abra este arquivo no Chrome, Edge, Firefox ou Safari.</p>
   </noscript>
+  <div id="idd-mobile-bar">
+    <button type="button" id="idd-btn-home">🏠 Trilha Pro</button>
+    <select id="idd-page-select" aria-label="Selecionar aula Pro">
+      <option value="index.html">🏠 Portal Trilha Pro (Início)</option>
+      <option value="aula-01-arquitetura-idd.html">01 • Arquitetura IDD &amp; Epistemologia</option>
+      <option value="aula-02-yaml-contratos-dicionario.html">02 • Contratos YAML &amp; Dicionário</option>
+      <option value="aula-03-fase0-gates-sha256.html">03 • Fase 0, MER/UML &amp; SHA-256</option>
+      <option value="aula-04-ast-eslint-lsp.html">04 • Cerca Estática: AST, ESLint &amp; LSP</option>
+      <option value="aula-05-pbt-z3-smt.html">05 • Verificação Forte: PBT &amp; Z3 SMT</option>
+      <option value="aula-06-ci-github-actions-store.html">06 • GitHub Actions, CODEOWNERS &amp; SQLite</option>
+      <option value="aula-07-pipeline-pro-sem-extensao.html">07 • IDD em Qualquer Stack (Sem Extensão)</option>
+    </select>
+  </div>
   <iframe id="idd-stage" title="IDD Pro — Aulas 01 a 07"></iframe>
 
   <script id="idd-bundle-data" type="application/json">${safeJson}</script>
@@ -139,19 +185,43 @@ const shellHtml = `<!DOCTYPE html>
             return bridgeScript + '\\n' + audioScript + '\\n<script' + attrs + '>\\n' + safeJs + '\\n<\\/script>';
           }
         );
+        // Remove qualquer link externo href="./...html" convertendo para navegação interna segura no celular
+        html = html.replace(
+          /href=["'](?:\\.\\/)?([a-z0-9\\-]+\\.html)(?:[#?][^"']*)?["']/gi,
+          function (full, fname) {
+            if (!VALID_PAGES.has(fname)) return full;
+            return 'href="javascript:void(0)" data-idd-page="' + fname + '" onclick="window.parent.postMessage({type:\\'idd-pro-nav\\',page:\\'' + fname + '\\'},\\'*\\');return false;"';
+          }
+        );
+
         return html;
       }
 
       let currentPage = null;
+      const selectEl = document.getElementById('idd-page-select');
+      const homeBtn = document.getElementById('idd-btn-home');
+
       function openPage(pageName, pushHash) {
         const target = VALID_PAGES.has(pageName) ? pageName : BUNDLE.entry;
         currentPage = target;
+        if (selectEl) selectEl.value = target;
         stage.srcdoc = buildPageHtml(target);
         if (pushHash !== false) {
           try {
             if (window.location.hash !== '#' + target) window.location.hash = target;
           } catch (_) {}
         }
+      }
+
+      if (selectEl) {
+        selectEl.addEventListener('change', function () {
+          openPage(selectEl.value, true);
+        });
+      }
+      if (homeBtn) {
+        homeBtn.addEventListener('click', function () {
+          openPage('index.html', true);
+        });
       }
 
       window.addEventListener('message', function (ev) {
