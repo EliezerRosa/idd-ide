@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """
-Gera os 17 arquivos MP3 de narração neural (pt-BR-AntonioNeural) para docs/aulas-pro/audio/
-com masterização de voz (loudnorm -16 LUFS, 24 kHz mono, 48 kbps).
+Gera os 17 arquivos MP3 de narração para docs/aulas-pro/audio/ no padrão dos
+melhores vídeos do canal:
+- Cascata: gemini-3.8-flash-tts -> gemini-3.8-flash-lite-tts -> edge-tts Neural PT-BR
+- Masterização FFmpeg: highpass=f=75, loudnorm=I=-14:TP=-2:LRA=11 (EBU R128, 48 kHz, 64 kbps mono)
 """
 import asyncio
+import base64
+import json
 import os
 import subprocess
 import tempfile
-import edge_tts
+import urllib.error
+import urllib.request
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 AUDIO_DIR = os.path.join(BASE_DIR, "audio")
-VOICE = "pt-BR-AntonioNeural"
+API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_AI_API_KEY")
+GEMINI_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+VOICE_NAME = "Charon"
+STYLE_PROMPT = (
+    "Português brasileiro natural, dicção impecável de professor sênior de engenharia de software, "
+    "tom sóbrio, claro, preciso e didático, ritmo confortável de estúdio."
+)
 
 NARRATIONS = {
     "index_0": "Bem-vindo à Trilha Técnica Avançada de Intent-Driven Development. Aqui tratamos o IDD como disciplina de engenharia determinística sobre código gerado por modelos de linguagem, sem marketing e com foco no que está provado em código.",
@@ -33,44 +44,112 @@ NARRATIONS = {
     "07_1": "Selecione sua stack, informe o nome do serviço e o time CODEOWNERS. O gerador monta na hora os quatro artefatos prontos para copiar ou baixar em Markdown."
 }
 
+QUOTA_EXHAUSTED = set()
 
-async def synth_one(key: str, text: str) -> None:
+
+def call_gemini_tts_rest(model: str, text: str) -> bytes:
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    payload = {
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": text,
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": STYLE_PROMPT,
+                }],
+            }],
+        }],
+        "generation_config": {
+            "speech_config": [{"voice": VOICE_NAME}],
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"x-goog-api-key": API_KEY, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=75) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    for container_key in ("steps", "outputs"):
+        for item in reversed(data.get(container_key, [])):
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "audio" and item.get("data"):
+                return base64.b64decode(item["data"])
+            content = item.get("content", [])
+            if isinstance(content, list):
+                for part in content:
+                    if isinstance(part, dict) and part.get("type") == "audio" and part.get("data"):
+                        return base64.b64decode(part["data"])
+    raise RuntimeError(f"No audio payload returned by {model}")
+
+
+def master_to_mp3(src_path: str, out_mp3: str) -> None:
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", src_path,
+            "-af", "highpass=f=75,loudnorm=I=-14:TP=-2:LRA=11",
+            "-c:a", "libmp3lame", "-b:a", "64k", "-ar", "48000", "-ac", "1",
+            out_mp3,
+        ],
+        check=True,
+    )
+
+
+def synth_one(key: str, text: str) -> str:
     out_mp3 = os.path.join(AUDIO_DIR, f"{key}.mp3")
-    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+    raw_ext = ".wav"
+    audio_bytes = None
+    engine = None
+
+    if API_KEY:
+        for model in GEMINI_MODELS:
+            if model in QUOTA_EXHAUSTED:
+                continue
+            try:
+                audio_bytes = call_gemini_tts_rest(model, text)
+                engine = model
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (402, 429):
+                    QUOTA_EXHAUSTED.add(model)
+                    continue
+                raise
+
+    with tempfile.NamedTemporaryFile(suffix=raw_ext if audio_bytes else ".mp3", delete=False) as tf:
         raw_path = tf.name
+
     try:
-        comm = edge_tts.Communicate(text, voice=VOICE, rate="+2%")
-        await comm.save(raw_path)
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", raw_path,
-                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-                "-ar", "24000", "-ac", "1", "-b:a", "48k",
-                out_mp3,
-            ],
-            check=True,
-        )
+        if audio_bytes:
+            with open(raw_path, "wb") as f:
+                f.write(audio_bytes)
+        else:
+            import edge_tts
+            engine = "edge-tts:pt-BR-AntonioNeural"
+            asyncio.run(edge_tts.Communicate(text, voice="pt-BR-AntonioNeural", rate="+0%").save(raw_path))
+        master_to_mp3(raw_path, out_mp3)
     finally:
         if os.path.exists(raw_path):
             os.unlink(raw_path)
 
+    return engine
 
-async def main() -> None:
+
+def main() -> None:
     os.makedirs(AUDIO_DIR, exist_ok=True)
-    # Limita concorrência para evitar throttling do serviço
-    sem = asyncio.Semaphore(4)
-
-    async def worker(k: str, t: str) -> None:
-        async with sem:
-            await synth_one(k, t)
-            sz = os.path.getsize(os.path.join(AUDIO_DIR, f"{k}.mp3"))
-            print(f"OK {k}.mp3 ({sz / 1024:.1f} KB)")
-
-    await asyncio.gather(*(worker(k, t) for k, t in NARRATIONS.items()))
+    counts = {}
+    for key, text in NARRATIONS.items():
+        eng = synth_one(key, text)
+        counts[eng] = counts.get(eng, 0) + 1
+        sz = os.path.getsize(os.path.join(AUDIO_DIR, f"{key}.mp3"))
+        print(f"OK {key}.mp3 ({sz / 1024:.1f} KB) [{eng}]", flush=True)
     total = sum(os.path.getsize(os.path.join(AUDIO_DIR, f"{k}.mp3")) for k in NARRATIONS)
-    print(f"AUDIO_DONE: {len(NARRATIONS)} files, {total / 1024:.1f} KB total")
+    print(f"AUDIO_DONE: {len(NARRATIONS)} files, {total / 1024:.1f} KB total, engines={counts}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
