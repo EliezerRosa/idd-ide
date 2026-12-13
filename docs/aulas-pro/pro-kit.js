@@ -395,7 +395,7 @@
       </div>
       <div class="pro-prof-caption" id="prof-caption">${steps[0].text}</div>
       <div class="pro-prof-meta">
-        <span id="prof-voice-info">Voz neural: Antonio Neural (pt-BR • EBU R128 -14 LUFS)</span>
+        <span id="prof-voice-info">Voz neural de estúdio: Gemini 3.8 Neural Studio TTS (Charon • EBU R128 -14 LUFS)</span>
         <span>Dica: o bloco em leitura destaca a seção correspondente na página.</span>
       </div>
     `;
@@ -507,7 +507,7 @@
         playing = true;
         avatarEl.classList.add('speaking');
         playBtn.textContent = '⏸ Pausar';
-        voiceInfo.textContent = 'Voz neural: Antonio Neural (pt-BR • EBU R128 -14 LUFS)';
+        voiceInfo.textContent = 'Voz neural de estúdio: Gemini 3.8 Neural Studio TTS (Charon • EBU R128 -14 LUFS)';
       };
       audio.onended = () => {
         if (!playing || currentAudio !== audio) return;
