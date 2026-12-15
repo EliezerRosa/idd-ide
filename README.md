@@ -19,6 +19,18 @@ Selos usados neste README (ver [Cânone §6](./paradigma/00-canone/IDD-CANONE.md
 
 ---
 
+## 🎓 Cursos Interativos Gratuitos (Online & 1 Arquivo HTML Offline) + YouTube
+
+| Trilha | Acesso Online (sem cadastro) | Download 1 Arquivo Offline (`.html`) | Vídeo Tour (YouTube) |
+| --- | --- | --- | --- |
+| **🎓 Trilha Essencial (Leigos / Produto / Iniciantes)** — 7 aulas + Glossário (25 termos) + Aula 07 em qualquer chat de IA | [Abrir Portal Leigos](https://eliezerrosa.github.io/idd-ide/aulas/) | [Baixar `IDD-Curso-Completo-Aulas-01-a-07.html` (502 KB)](https://github.com/EliezerRosa/idd-ide/releases/latest/download/IDD-Curso-Completo-Aulas-01-a-07.html) | [Assistir (2m11)](https://youtu.be/0aC5bl9kiUA) |
+| **🛠️ Trilha Pro (Engenheiros Sênior)** — 7 aulas (YAML, SHA-256, AST/LSP + Bypass Lab, PBT/Z3, CI/`CODEOWNERS`) + 17 áudios neurais | [Abrir Trilha Pro](https://eliezerrosa.github.io/idd-ide/aulas-pro/) | [Baixar `IDD-Curso-Avancado-Engenheiros-Aulas-01-a-07.html` (3 MB)](https://github.com/EliezerRosa/idd-ide/releases/latest/download/IDD-Curso-Avancado-Engenheiros-Aulas-01-a-07.html) | [Assistir (4m45)](https://youtu.be/kMVXK0pHQSM) |
+
+- 📺 **Playlist Oficial do Curso:** [Curso Gratuito de IDD — Trilhas Interativas](https://www.youtube.com/playlist?list=PLVFZt4Ad9SpI) · **Canal:** [`@EliézerJPRosa`](https://www.youtube.com/@EliézerJPRosa)
+- 🏛️ **Genealogia Intelectual — *IDD Bebendo de Gigantes*:** 10 playlists públicas (155 palestras originais de Turing, Liskov, Lamport, Alan Kay, Fred Brooks, Bertrand Meyer, Martin Fowler e mais) em [`@EliézerJPRosa/playlists`](https://www.youtube.com/@EliézerJPRosa/playlists).
+
+---
+
 ## Direção atual: começar pelo começo
 
 A **Fase 0 investigativa** ✅ (`idd fase0` + `idd lint-ln`) é um desambiguador e compilador de linguagem

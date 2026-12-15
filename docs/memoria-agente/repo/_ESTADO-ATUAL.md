@@ -68,9 +68,15 @@ Novo bloco iniciado para implementar a arquitetura UI/UX em `packages/vscode-ext
   - **Portal de aulas interativas para leigos em `docs/aulas/` (2026-12-13):** concluído o kit pedagógico, a **Aula 07** prática sem extensão e o bundle único para WhatsApp (`IDD-Curso-Completo-Aulas-01-a-07.html`, 499,4 KB, via `build-bundle.mjs`).
   - **Trilha Pro para profissionais avançados em `docs/aulas-pro/` (2026-12-13):** criadas 7 aulas técnicas interativas (`index.html`, `pro-kit.css`, `pro-kit.js` com glossário técnico de 40 termos, `aula-01`..`aula-07` cobrindo arquitetura IDD, YAML/JSON Schema, Fase 0/SHA-256, AST/ESLint/LSP + Bypass Lab, PBT/`fast-check` + Z3 SMT, GitHub Actions/`CODEOWNERS`/SQLite/R5 e gerador multi-stack TS/Python/Go/Java sem extensão) + bundle único para WhatsApp (`IDD-Curso-Avancado-Engenheiros-Aulas-01-a-07.html`, 95,1 KB, via `build-bundle.mjs`).
 
-## ONDE ESTAMOS (atualizado em 2026-12-13)
-- **Branch ativo:** `feat/fusao-v2-e-honestidade` (PR #75, tracking `origin/feat/fusao-v2-e-honestidade`). `main` segue em `d16a8b9`.
-- **Verificações verdes (2026-12-06):**
+## ONDE ESTAMOS (atualizado em 2026-12-15)
+- **Branch ativo:** `main` (fast-forward de `feat/fusao-v2-e-honestidade`, sincronizado com `origin/main`; inclui `docs/aulas/aula-bonus-01-idd-manual.html`, botões de download offline nos portais e vitrine de cursos/YouTube no `README.md`).
+- **Vitrine Pública, GitHub Pages & Release (2026-12-15):**
+  - **GitHub Pages (`gh-pages`):** `docs/aulas/` publicado em `https://eliezerrosa.github.io/idd-ide/aulas/` e `docs/aulas-pro/` em `https://eliezerrosa.github.io/idd-ide/aulas-pro/`.
+  - **GitHub Release (`v0.6.0-cursos-html`):** assets de download direto para `IDD-Curso-Completo-Aulas-01-a-07.html` (502 KB) e `IDD-Curso-Avancado-Engenheiros-Aulas-01-a-07.html` (3,03 MB).
+  - **SEO GitHub:** `homepageUrl` apontando para `/aulas-pro/`, 15 Topics e Discussions habilitados.
+  - **Canal YouTube `@EliézerJPRosa` (`UCmXhQsrKa5wlO46etZKDkeA`):** Banner `2560×1440`, 26 keywords PT/EN, tradução oficial EN, Aba Início com 3 prateleiras, Playlist oficial de série `PLVFZt4Ad9SpI` + 10 playlists *IDD Bebendo de Gigantes* enriquecidas PT/EN, e vídeos das trilhas (`0aC5bl9kiUA` Leigos e `kMVXK0pHQSM` Pro).
+- **Verificações verdes (2026-12-15):**
+  - `packages/eslint-plugin-idd`: **4/4 suítes / 45 testes** verdes; `cli`: **42/42 suítes / 1.147 testes** verdes (`exit 0`).
   - `extensions/idd-core`: `npm run build` (`tsc -p ./` + `esbuild`: `dist/extension.js`, `dist/lsp/server.js`) verde + teste E2E real sobre `dist/lsp/server.js --stdio` passando (E03.5).
   - `cli`: `npx tsc --noEmit`, `npm run build` (`dist/index.js 1.9mb`), `livro-de-recusas.test.ts` (**10/10**), suíte completa **42 suítes / 1.147 testes passando** (SQLite local; sem chamadas à API Anthropic remota).
   - `fase0/racha-conta/src`: `tsc --strict` (0 erros) + `Mesa.test.ts` (**13/13**) + `Pagamento.test.ts` (**3/3**).
