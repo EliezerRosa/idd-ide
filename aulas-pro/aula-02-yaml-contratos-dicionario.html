@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 02 Pro — Contratos YAML, Schemas & Dicionário Ubíquo</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 02 • CONTRATOS &amp; YAML</span>
+      <h1>Contratos YAML, JSON Schema e Dicionário Ubíquo Estrito</h1>
+      <p>Como escrever contratos versionáveis em YAML sem cair nas armadilhas clássicas do formato e como o <code>idd dictionary check --strict</code> trava o vocabulário do domínio.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ CLI real: idd dictionary check --strict</span>
+        <span class="pro-tag impl">✅ CLI real: idd verify --fail-on=critical</span>
+        <span class="pro-tag lim">⚠️ Armadilhas: YAML 1.1 Norway problem &amp; tabs</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. Armadilhas Reais de YAML em Contratos e Pipelines</h2>
+      <div class="pro-grid">
+        <div class="pro-card">
+          <h3>Coerção implícita (YAML 1.1)</h3>
+          <pre><code># PERIGO em parsers YAML 1.1:
+country: NO        # vira boolean false
+on:                # vira boolean true (GitHub Actions!)
+version: 1.10      # vira float 1.1
+
+# CORRETO: sempre use aspas em códigos/versões
+country: "NO"
+"on": [push, pull_request]
+version: "1.10"</code></pre>
+        </div>
+        <div class="pro-card">
+          <h3>Blocos literais (<code>|</code>) vs dobrados (<code>&gt;</code>)</h3>
+          <pre><code># | preserva quebras de linha (ideal para scripts/invariantes)
+invariante: |
+  soma(pagamentos.valorCentavos) <= mesa.totalCentavos
+  nenhum pagamento com valor <= 0
+
+# > dobra quebras em espaço (ideal para descrição)
+resumo: >
+  Fecha a mesa somente quando o saldo restante
+  em centavos for estritamente igual a zero.</code></pre>
+        </div>
+      </div>
+      <div class="pro-callout warn">
+        <strong>Regra prática:</strong> nunca use TAB para indentação em YAML (sempre 2 espaços), evite anchors complexos (<code>&amp;</code>/<code>*</code>) em contratos auditáveis por humanos e valide sempre contra um <strong>JSON Schema</strong> antes de aceitar o PR.
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Laboratório: Linter de Contrato YAML + Dicionário Ubíquo</h2>
+      <p>Teste um contrato abaixo (ou carregue um preset com erro real) e clique em <strong>Validar Contrato</strong> para ver as checagens de sintaxe YAML, coerção implícita, termos fora do dicionário e invariantes ambíguas.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <button type="button" class="pro-btn" id="p-ok">Preset Válido</button>
+        <button type="button" class="pro-btn" id="p-norway">Erro: Norway Problem + Tab</button>
+        <button type="button" class="pro-btn" id="p-dict">Erro: Termo Fora do Dicionário</button>
+        <button type="button" class="pro-btn primary" id="btn-lint">▶ Validar Contrato</button>
+      </div>
+      <textarea id="yaml-input" class="pro-textarea" spellcheck="false"></textarea>
+      <div id="yaml-out" class="pro-output"></div>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-01-arquitetura-idd.html">← Aula 01: Arquitetura IDD</a>
+      <a class="pro-btn primary" href="./aula-03-fase0-gates-sha256.html">Aula 03: Fase 0, MER/UML &amp; SHA-256 →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="02"></script>
+  <script>
+    (function () {
+      const DICT = ['Mesa', 'Comanda', 'Pagamento', 'Participante', 'Centavos'];
+      const PRESETS = {
+        ok: [
+          'id: "INT-001"',
+          'versao: "1.0"',
+          'entidades: ["Mesa", "Pagamento", "Participante"]',
+          'invariantes:',
+          '  - id: "INV-001"',
+          '    regra: "soma(Pagamento.Centavos) <= Mesa.totalCentavos"',
+          '  - id: "INV-002"',
+          '    regra: "Pagamento.Centavos > 0"',
+          'recusas:',
+          '  - "Rejeitar Pagamento quando Mesa estiver fechada"'
+        ].join('\n'),
+        norway: [
+          'id: "INT-002"',
+          'pais: NO',
+          'versao: 1.10',
+          'entidades:',
+          '\t- Mesa',
+          'invariantes:',
+          '  - id: "INV-001"',
+          '    regra: "Deve funcionar bem e rapidamente"'
+        ].join('\n'),
+        dict: [
+          'id: "INT-003"',
+          'versao: "1.0"',
+          'entidades: ["Mesa", "Fatura", "ClienteVIP"]',
+          'invariantes:',
+          '  - id: "INV-001"',
+          '    regra: "Fatura deve ser paga pelo ClienteVIP"'
+        ].join('\n')
+      };
+
+      const ta = document.getElementById('yaml-input');
+      const out = document.getElementById('yaml-out');
+
+      function lint() {
+        const src = ta.value;
+        const lines = src.split('\n');
+        const errs = [];
+        const warns = [];
+
+        lines.forEach((ln, i) => {
+          const n = i + 1;
+          if (/\t/.test(ln)) errs.push(`[L${n}] ERRO YAML: caractere TAB detectado (use 2 espaços).`);
+          if (/:\s+(NO|YES|OFF|ON)\s*$/.test(ln)) warns.push(`[L${n}] AVISO YAML 1.1: valor booleano implícito (${ln.trim()}). Envolva em aspas.`);
+          if (/versao:\s+\d+\.\d+0\s*$/.test(ln)) warns.push(`[L${n}] AVISO YAML: versão numérica sem aspas perde zero à direita (ex.: 1.10 -> 1.1).`);
+          if (/(funcionar bem|rapidamente|adequado|intuitivo)/i.test(ln)) {
+            errs.push(`[L${n}] ERRO CONTRATO: invariante vaga/não testável ("${ln.trim()}").`);
+          }
+        });
+
+        if (!/^id:/m.test(src)) errs.push('[SCHEMA] Campo obrigatório ausente: `id`.');
+        if (!/^invariantes:/m.test(src)) errs.push('[SCHEMA] Campo obrigatório ausente: `invariantes`.');
+
+        // Checar termos citados em entidades: [...]
+        const mEnt = src.match(/entidades:\s*\[([^\]]+)\]/);
+        if (mEnt) {
+          const terms = mEnt[1].split(',').map((s) => s.replace(/["'\s]/g, '')).filter(Boolean);
+          terms.forEach((t) => {
+            if (!DICT.includes(t)) {
+              errs.push(`[DICT --strict] Termo "${t}" não consta no Dicionário Ubíquo (${DICT.join(', ')}).`);
+            }
+          });
+        }
+
+        if (errs.length === 0 && warns.length === 0) {
+          out.className = 'pro-output ok';
+          out.textContent = '✅ exit 0 — Contrato YAML válido, sem coerções implícitas e 100% aderente ao Dicionário Ubíquo.';
+        } else {
+          out.className = 'pro-output ' + (errs.length ? 'err' : '');
+          out.textContent = [
+            errs.length ? `❌ exit 1 — ${errs.length} erro(s), ${warns.length} aviso(s):` : `⚠️ exit 0 com ${warns.length} aviso(s):`,
+            ...errs,
+            ...warns
+          ].join('\n');
+        }
+      }
+
+      document.getElementById('p-ok').addEventListener('click', () => { ta.value = PRESETS.ok; lint(); });
+      document.getElementById('p-norway').addEventListener('click', () => { ta.value = PRESETS.norway; lint(); });
+      document.getElementById('p-dict').addEventListener('click', () => { ta.value = PRESETS.dict; lint(); });
+      document.getElementById('btn-lint').addEventListener('click', lint);
+
+      ta.value = PRESETS.ok;
+      lint();
+    })();
+  </script>
+</body>
+</html>

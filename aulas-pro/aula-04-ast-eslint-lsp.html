@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 04 Pro — Cerca Estática: AST, ESLint & LSP</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 04 • AST, ESLINT &amp; LSP</span>
+      <h1>Cerca Estática: AST, <code>eslint-plugin-idd</code> e Servidor LSP</h1>
+      <p>Como regras determinísticas sobre a árvore sintática (ESTree) e diagnósticos JSON-RPC via LSP travam violações na IDE — e onde a análise AST pode ser contornada.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ Real: packages/eslint-plugin-idd (45 testes)</span>
+        <span class="pro-tag impl">✅ Real: extensions/idd-core/dist/lsp/server.js --stdio</span>
+        <span class="pro-tag lim">⚠️ Limites: Aliasing, Reflect.set, as any</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. Como Funciona a Cerca Estática</h2>
+      <p>Em vez de pedir a um LLM para "olhar se o código parece bom", o <code>packages/eslint-plugin-idd</code> percorre nós do AST (<code>MemberExpression</code>, <code>AssignmentExpression</code>, <code>ImportDeclaration</code>) e emite erros determinísticos como <code>[INV-ENCAP-01]</code>. O servidor LSP (<code>dist/lsp/server.js --stdio</code>) expõe esses diagnósticos via JSON-RPC 2.0 em tempo real no editor.</p>
+      <div class="pro-callout err">
+        <strong>Transparência Técnica (Vulnerabilidades de AST):</strong> regras sintáticas locais <strong>não</strong> enxergam fluxo de dados interprocedural completo. Um código que cria um alias (<code>const ref = mesa; ref['itens'].push(...)</code>), usa <code>Reflect.set</code> ou força <code>(mesa as any)</code> pode escapar de uma regra AST simples. Por isso, a cerca estática precisa ser combinada com encapsulamento real (<code>#camposPrivados</code>), <code>tsc --strict</code>, testes e CI.
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Laboratório: Inspetor AST &amp; Bypass Lab</h2>
+      <p>Selecione um dos 4 cenários TypeScript abaixo para ver o que uma regra AST local (<code>[INV-ENCAP-01]</code>) detecta e onde ocorre bypass.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px" id="ast-btns">
+        <button type="button" class="pro-btn primary" data-case="clean">1. Código Limpo</button>
+        <button type="button" class="pro-btn" data-case="direct">2. Violação Direta [INV-ENCAP-01]</button>
+        <button type="button" class="pro-btn" data-case="alias">3. Bypass por Aliasing</button>
+        <button type="button" class="pro-btn" data-case="reflect">4. Bypass por Reflect / as any</button>
+      </div>
+      <pre><code id="ast-code"></code></pre>
+      <div id="ast-out" class="pro-output"></div>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-03-fase0-gates-sha256.html">← Aula 03: Fase 0 &amp; SHA-256</a>
+      <a class="pro-btn primary" href="./aula-05-pbt-z3-smt.html">Aula 05: PBT (fast-check) &amp; Z3 SMT →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="04"></script>
+  <script>
+    (function () {
+      const CASES = {
+        clean: {
+          code: 'const mesa = Mesa.abrir("M-01");\nmesa.adicionarItem({ nome: "Café", centavos: 800 });\nmesa.registrarPagamento({ centavos: 800 });',
+          cls: 'ok',
+          msg: '✅ AST / ESLint: 0 erros, 0 avisos.\nToda mutação passa pelos métodos públicos da entidade Mesa.'
+        },
+        direct: {
+          code: 'const mesa = Mesa.abrir("M-01");\nmesa.itens.push({ nome: "Café", centavos: -500 }); // mutação direta',
+          cls: 'err',
+          msg: '❌ [INV-ENCAP-01] Bloqueado pela regra AST (exit 1).\nNó MemberExpression `mesa.itens.push(...)` viola encapsulamento da entidade.'
+        },
+        alias: {
+          code: 'const mesa = Mesa.abrir("M-01");\nconst lista = mesa.obterItens();\nlista.push({ nome: "Fantasma", centavos: 9999 }); // aliasing se não houver cópia defensiva',
+          cls: 'err',
+          msg: '⚠️ LIMITAÇÃO DE AST: regra sintática local pode NÃO detectar `lista.push(...)`.\nMitigação real: retornar cópia defensiva (`Object.freeze([...this.#itens])`) + `ReadonlyArray<Item>` no TypeScript.'
+        },
+        reflect: {
+          code: 'const mesa = Mesa.abrir("M-01");\nReflect.set(mesa as any, "status", "FECHADA");',
+          cls: 'err',
+          msg: '⚠️ LIMITAÇÃO DE AST: `Reflect.set` + `as any` contornam tipagem e visitantes simples.\nMitigação real: proibir `@typescript-eslint/no-explicit-any` + `no-restricted-globals/properties` (Reflect) + campos `#privados` (ECMAScript runtime private).'
+        }
+      };
+
+      const codeEl = document.getElementById('ast-code');
+      const outEl = document.getElementById('ast-out');
+      const btns = document.getElementById('ast-btns');
+
+      function show(k) {
+        const c = CASES[k];
+        codeEl.textContent = c.code;
+        outEl.className = 'pro-output ' + c.cls;
+        outEl.textContent = c.msg;
+        btns.querySelectorAll('button').forEach((b) => b.classList.toggle('primary', b.getAttribute('data-case') === k));
+      }
+      btns.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-case]');
+        if (b) show(b.getAttribute('data-case'));
+      });
+      show('clean');
+    })();
+  </script>
+</body>
+</html>

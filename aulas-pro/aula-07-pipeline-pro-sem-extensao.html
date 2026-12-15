@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 07 Pro — Aplicando IDD Hoje em Qualquer Stack (Sem Extensão)</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 07 • PROTOCOLO PRÁTICO SEM EXTENSÃO</span>
+      <h1>Aplicando o Pipeline IDD Hoje em Qualquer Stack</h1>
+      <p>Você não precisa da extensão <code>idd-ide</code> para adotar a disciplina do paradigma em produção. Gere abaixo o kit completo de arquivos (YAML, GitHub Actions, <code>CODEOWNERS</code> e Prompt de Auditoria Independente) para a sua stack.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ Pronto para uso imediato em Git + GitHub</span>
+        <span class="pro-tag impl">✅ Stacks: TypeScript, Python, Go, Java</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. Gerador de Kit de Repositório IDD</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px">
+        <div>
+          <label for="st-stack" style="font-size:0.82rem;color:var(--muted)">Stack do Projeto</label>
+          <select id="st-stack" class="pro-select">
+            <option value="ts">TypeScript / Node.js</option>
+            <option value="py">Python / FastAPI (pytest + ruff + mypy)</option>
+            <option value="go">Go (go vet + go test -race)</option>
+            <option value="java">Java / Spring (Maven + Checkstyle)</option>
+          </select>
+        </div>
+        <div>
+          <label for="st-domain" style="font-size:0.82rem;color:var(--muted)">Domínio / Serviço</label>
+          <input id="st-domain" class="pro-input" value="billing-ledger" />
+        </div>
+        <div>
+          <label for="st-owner" style="font-size:0.82rem;color:var(--muted)">Time CODEOWNERS</label>
+          <input id="st-owner" class="pro-input" value="@eng-arquitetura" />
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px" id="file-tabs">
+        <button type="button" class="pro-btn primary" data-tab="intent">idd/intent.yaml</button>
+        <button type="button" class="pro-btn" data-tab="ci">.github/workflows/idd-gate.yml</button>
+        <button type="button" class="pro-btn" data-tab="owners">.github/CODEOWNERS</button>
+        <button type="button" class="pro-btn" data-tab="audit">Prompt Auditor (2.º Chat)</button>
+        <button type="button" class="pro-btn" id="btn-copy">📋 Copiar Aba Atual</button>
+        <button type="button" class="pro-btn" id="btn-dl">⬇️ Baixar Kit Completo (.md)</button>
+      </div>
+      <pre><code id="kit-preview"></code></pre>
+      <div id="copy-msg" class="pro-output ok" style="display:none"></div>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Equivalência Direta: Extensão <code>idd-ide</code> × Protocolo Manual Pro</h2>
+      <table class="pro-table">
+        <thead>
+          <tr><th>Mecanismo no <code>idd-ide</code></th><th>Equivalente hoje sem extensão</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Fase 0 + Confirm-Once (SHA-256)</td><td><code>idd/intent.yaml</code> + <code>idd/decisions.md</code> versionados em Git com commits assinados</td></tr>
+          <tr><td><code>idd dictionary check --strict</code></td><td><code>idd/dictionary.yaml</code> + script simples de checagem no CI</td></tr>
+          <tr><td><code>eslint-plugin-idd</code> + LSP</td><td>ESLint / Ruff / golangci-lint / Checkstyle com regras de fronteira + pre-commit</td></tr>
+          <tr><td><code>idd verify --fail-on=critical</code></td><td>GitHub Actions rodando typecheck + lint + testes de propriedade + controle negativo</td></tr>
+          <tr><td>Proteção contra auto-aprovação</td><td><code>.github/CODEOWNERS</code> + Branch Protection + 2.ª sessão limpa de IA como auditora</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-06-ci-github-actions-store.html">← Aula 06: GitHub Actions &amp; SQLite</a>
+      <a class="pro-btn primary" href="./index.html">🏠 Concluir e Voltar à Trilha Pro</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="07"></script>
+  <script>
+    (function () {
+      const STACK_CI = {
+        ts: '      - uses: actions/setup-node@v4\n        with:\n          node-version: "20"\n      - run: npm ci\n      - run: npx tsc --noEmit\n      - run: npm run lint\n      - run: npm test',
+        py: '      - uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"\n      - run: pip install -r requirements.txt\n      - run: ruff check .\n      - run: mypy src\n      - run: pytest -q',
+        go: '      - uses: actions/setup-go@v5\n        with:\n          go-version: "1.22"\n      - run: go vet ./...\n      - run: go test -race ./...',
+        java: '      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: "21"\n      - run: mvn -B verify'
+      };
+
+      const stStack = document.getElementById('st-stack');
+      const stDomain = document.getElementById('st-domain');
+      const stOwner = document.getElementById('st-owner');
+      const preview = document.getElementById('kit-preview');
+      const copyMsg = document.getElementById('copy-msg');
+      const tabs = document.getElementById('file-tabs');
+      let currentTab = 'intent';
+
+      function generateAll() {
+        const stack = stStack.value;
+        const dom = (stDomain.value || 'meu-servico').trim();
+        const owner = (stOwner.value || '@eng-arquitetura').trim();
+
+        return {
+          intent: [
+            `id: "INT-${dom.toUpperCase().replace(/[^A-Z0-9]/g, '-')}-001"`,
+            `servico: "${dom}"`,
+            `versao: "1.0"`,
+            `invariantes:`,
+            `  - id: "INV-001"`,
+            `    regra: "Nenhuma operação financeira aceita valor <= 0 ou ponto flutuante"`,
+            `  - id: "INV-002"`,
+            `    regra: "Toda mutação de estado passa por método de domínio validado"`,
+            `recusas_obrigatorias:`,
+            `  - "Rejeitar payload fora do schema com erro explícito (sem fallback silencioso)"`
+          ].join('\n'),
+          ci: [
+            `name: IDD Gate (${dom})`,
+            `"on":`,
+            `  pull_request:`,
+            `    branches: [main]`,
+            `jobs:`,
+            `  verify:`,
+            `    runs-on: ubuntu-latest`,
+            `    steps:`,
+            `      - uses: actions/checkout@v4`,
+            STACK_CI[stack]
+          ].join('\n'),
+          owners: [
+            `# Protege contratos, regras estáticas e o próprio gate de CI`,
+            `/idd/                 ${owner}`,
+            `/.github/workflows/   ${owner}`
+          ].join('\n'),
+          audit: [
+            `Você é um Auditor Independente em sessão limpa (NÃO gerou este código).`,
+            `Domínio: ${dom} | Stack: ${stack}`,
+            `Tarefa:`,
+            `1. Confronte o diff exclusivamente contra idd/intent.yaml.`,
+            `2. Procure bypasses de invariantes (aliasing, valores negativos, concorrência, exceções engolidas).`,
+            `3. Verifique se algum teste ou regra de CI foi enfraquecido para "fazer passar".`,
+            `4. Responda apenas com: APROVADO ou REPROVADO + lista objetiva de achados com arquivo e linha.`
+          ].join('\n')
+        };
+      }
+
+      function render() {
+        const all = generateAll();
+        preview.textContent = all[currentTab];
+      }
+
+      tabs.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tab]');
+        if (!b) return;
+        currentTab = b.getAttribute('data-tab');
+        tabs.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('primary', x === b));
+        render();
+      });
+
+      [stStack, stDomain, stOwner].forEach((el) => el.addEventListener('input', render));
+
+      document.getElementById('btn-copy').addEventListener('click', () => {
+        const text = preview.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        copyMsg.style.display = 'block';
+        copyMsg.textContent = `✅ Conteúdo da aba "${currentTab}" copiado.`;
+        setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
+      });
+
+      document.getElementById('btn-dl').addEventListener('click', () => {
+        const all = generateAll();
+        const md = [
+          `# Kit IDD Pro — ${stDomain.value}`,
+          `## 1. idd/intent.yaml\n\`\`\`yaml\n${all.intent}\n\`\`\``,
+          `## 2. .github/workflows/idd-gate.yml\n\`\`\`yaml\n${all.ci}\n\`\`\``,
+          `## 3. .github/CODEOWNERS\n\`\`\`text\n${all.owners}\n\`\`\``,
+          `## 4. Prompt Auditor Independente\n\`\`\`text\n${all.audit}\n\`\`\``
+        ].join('\n\n');
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kit-idd-pro-${(stDomain.value || 'projeto').trim()}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

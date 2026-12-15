@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 06 Pro — CI/CD, GitHub Actions, CODEOWNERS & SQLite</title>
+  <link rel="stylesheet" href="./pro-kit.css" />
+</head>
+<body>
+  <main class="pro-wrap">
+    <section class="pro-hero">
+      <span class="pro-badge">AULA 06 • CI/CD &amp; GOVERNANÇA</span>
+      <h1>GitHub Actions, <code>CODEOWNERS</code>, SQLite Store &amp; Fronteira R5</h1>
+      <p>Como transformar regras locais em portões obrigatórios de merge no GitHub Actions, impedir que agentes alterem a própria régua e respeitar a fronteira honesta Frontend/PWA.</p>
+      <div class="pro-meta-row">
+        <span class="pro-tag impl">✅ Real: comandos determinísticos de autogovernança CLI</span>
+        <span class="pro-tag road">🔭 Roadmap E09: CI determinístico + CODEOWNERS</span>
+        <span class="pro-tag road">🔭 Roadmap E10: Fronteira honesta Frontend/PWA (R5)</span>
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>1. Workflow Determinístico no GitHub Actions</h2>
+      <pre><code>name: IDD Deterministic Gate
+"on":
+  pull_request:
+    branches: [main]
+
+jobs:
+  idd-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx idd dictionary check --strict
+      - run: npx idd verify --project
+      - run: npx idd verify --fail-on=critical
+      - run: npm test</code></pre>
+      <div class="pro-callout">
+        <strong>Por que <code>CODEOWNERS</code> é inseparável do CI:</strong>
+        <pre style="margin-top:8px"><code># .github/CODEOWNERS
+/docs/contratos/       @arquitetura-idd
+/packages/eslint-plugin-idd/  @arquitetura-idd
+/.github/workflows/    @arquitetura-idd</code></pre>
+        Sem <code>CODEOWNERS</code> + Branch Protection, um agente autônomo poderia editar o workflow ou remover uma invariante do contrato para "fazer o build ficar verde".
+      </div>
+    </section>
+
+    <section class="pro-section">
+      <h2>2. Laboratório: Simulador de Gate de Pull Request (GitHub Actions)</h2>
+      <p>Simule um Pull Request escolhendo o cenário abaixo para ver exatamente qual step falha e qual <code>exit code</code> bloqueia o merge.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px" id="ci-btns">
+        <button type="button" class="pro-btn primary" data-ci="green">PR Limpo (Tudo Verde)</button>
+        <button type="button" class="pro-btn" data-ci="drift">PR com Drift Crítico no Contrato</button>
+        <button type="button" class="pro-btn" data-ci="owner">PR alterando .github/workflows sem CODEOWNERS</button>
+      </div>
+      <div id="ci-out" class="pro-output"></div>
+    </section>
+
+    <section class="pro-section">
+      <h2>3. SQLite Store &amp; Fronteira Honesta Frontend/PWA (R5)</h2>
+      <ul>
+        <li><strong>SQLite Local:</strong> a CLI do <code>idd-ide</code> persiste intenções, decisões e histórico de recusas em SQLite local, permitindo auditoria off-line e testes sem chamadas de rede.</li>
+        <li><strong>Fronteira R5 (Frontend/PWA):</strong> qualquer código rodando no navegador do cliente está sob controle do usuário/atacante. Invariantes críticas de negócio, autorização e integridade financeira <strong>devem</strong> ser aplicadas no backend/domínio controlado, nunca apenas no frontend.</li>
+      </ul>
+    </section>
+
+    <nav class="pro-footer-nav">
+      <a class="pro-btn ghost" href="./aula-05-pbt-z3-smt.html">← Aula 05: PBT &amp; Z3 SMT</a>
+      <a class="pro-btn primary" href="./aula-07-pipeline-pro-sem-extensao.html">Aula 07: IDD em Qualquer Stack (Sem Extensão) →</a>
+    </nav>
+  </main>
+
+  <script src="./pro-kit.js" data-aula="06"></script>
+  <script>
+    (function () {
+      const SCENARIOS = {
+        green: {
+          cls: 'ok',
+          log: [
+            '[step 1/5] tsc --noEmit ..................... PASS (exit 0)',
+            '[step 2/5] idd dictionary check --strict ..... PASS (18 termos, 0 avisos)',
+            '[step 3/5] idd verify --project .............. PASS (141 arquivos, 0 imports ilegais)',
+            '[step 4/5] idd verify --fail-on=critical ..... PASS (15 intenções, 0 drifts críticos)',
+            '[step 5/5] npm test .......................... PASS (42 suítes / 1.147 testes)',
+            'CODEOWNERS check ............................. PASS (nenhum caminho protegido alterado)',
+            '==> MERGE LIBERADO.'
+          ].join('\n')
+        },
+        drift: {
+          cls: 'err',
+          log: [
+            '[step 1/5] tsc --noEmit ..................... PASS (exit 0)',
+            '[step 2/5] idd dictionary check --strict ..... PASS (18 termos, 0 avisos)',
+            '[step 3/5] idd verify --project .............. PASS',
+            '[step 4/5] idd verify --fail-on=critical ..... FAIL (exit 1)',
+            '  CRÍTICO: INV-002 (Pagamento.centavos > 0) sem teste correspondente em Pagamento.test.ts',
+            '==> PIPELINE INTERROMPIDO. MERGE BLOQUEADO.'
+          ].join('\n')
+        },
+        owner: {
+          cls: 'err',
+          log: [
+            '[step 1/5..5/5] Checks automáticos ........... PASS (exit 0)',
+            'CODEOWNERS check ............................. FAIL (Review required from @arquitetura-idd)',
+            '  Motivo: PR modificou `.github/workflows/idd-gate.yml` removendo `--fail-on=critical`.',
+            '==> MERGE BLOQUEADO POR BRANCH PROTECTION.'
+          ].join('\n')
+        }
+      };
+
+      const out = document.getElementById('ci-out');
+      const btns = document.getElementById('ci-btns');
+      function show(k) {
+        out.className = 'pro-output ' + SCENARIOS[k].cls;
+        out.textContent = SCENARIOS[k].log;
+        btns.querySelectorAll('button').forEach((b) => b.classList.toggle('primary', b.getAttribute('data-ci') === k));
+      }
+      btns.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ci]');
+        if (b) show(b.getAttribute('data-ci'));
+      });
+      show('green');
+    })();
+  </script>
+</body>
+</html>

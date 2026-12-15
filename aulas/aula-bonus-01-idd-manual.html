@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula Bônus 01 — Fazendo o Pipeline IDD Manualmente (Sem Extensão)</title>
+  <style>
+    :root {
+      --bg: #090e1c;
+      --surface: #121b33;
+      --surface-2: #182544;
+      --border: #26365e;
+      --text: #f1f5ff;
+      --muted: #9eb0d6;
+      --primary: #5b8cff;
+      --accent: #22d3ee;
+      --ok: #1D9E75;
+      --ok-bright: #22c55e;
+      --warn: #EF9F27;
+      --gold: #fbbf24;
+      --radius: 18px;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      --mono: "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #17244a 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP BAR — 1 linha limpa */
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: rgba(9, 14, 28, 0.92);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; }
+    .back-link {
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .back-link:hover { color: #fff; border-color: var(--accent); }
+
+    .dots-nav { display: flex; align-items: center; gap: 7px; }
+    .step-dot {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .step-dot:hover { border-color: var(--accent); color: #fff; }
+    .step-dot.active {
+      background: linear-gradient(135deg, var(--primary), #7c5cff);
+      border-color: transparent;
+      color: #fff;
+    }
+    .step-dot.done { border-color: rgba(34, 197, 94, 0.6); color: #86efac; }
+
+    .top-right { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    .monitor-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 12px 4px 4px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 999px;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .monitor-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .monitor-btn img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      display: block;
+    }
+    .monitor-btn div { text-align: left; line-height: 1.15; }
+    .monitor-btn strong { display: block; font-size: 12.5px; }
+    .monitor-btn span { display: block; font-size: 10.5px; color: #67e8f9; }
+
+    /* MAIN 2-COLUMN WORKSPACE */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1.14fr;
+      gap: 16px;
+      padding: 15px 20px;
+      max-width: 1500px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    /* PROFESSOR-IA */
+    .prof-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #132349, #0e1832);
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-avatar {
+      width: 74px;
+      height: 74px;
+      flex: 0 0 74px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(34, 211, 238, 0.7);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.25);
+      background: #050a18;
+    }
+    .ai-avatar.speaking {
+      animation: speakHalo 1.1s infinite ease-in-out;
+      border-color: #67e8f9;
+    }
+    .ai-avatar.speaking .ai-wave { animation: waveMove 0.4s infinite alternate ease-in-out; }
+    .ai-eyes { transform-origin: center; animation: blink 5s infinite; }
+    @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+    @keyframes waveMove { from { transform: scaleY(0.6); opacity: 0.55; } to { transform: scaleY(1.25); opacity: 1; } }
+    @keyframes speakHalo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+    }
+
+    .prof-info { flex: 1; min-width: 0; }
+    .prof-info h1 { margin: 0 0 4px; font-size: 18px; line-height: 1.25; }
+    .prof-speech { margin: 0; font-size: 13px; color: #c7dcff; line-height: 1.4; }
+    .voice-pill {
+      flex: 0 0 auto;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #67e8f9;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .voice-pill:hover { background: rgba(34, 211, 238, 0.24); }
+
+    .prof-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .prof-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(9, 14, 28, 0.45);
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.2s ease;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), #7c5cff); border-color: transparent; color: #fff; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ok { background: linear-gradient(135deg, #16a34a, #22c55e); border-color: transparent; color: #052e16; }
+    .btn-accent { background: rgba(34, 211, 238, 0.16); border-color: rgba(34, 211, 238, 0.55); color: #67e8f9; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 10px; }
+
+    /* Content blocks */
+    .simple-list { display: flex; flex-direction: column; gap: 10px; }
+    .simple-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .simple-item:hover, .simple-item.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.14);
+    }
+    .num-circle {
+      width: 31px;
+      height: 31px;
+      flex: 0 0 31px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--primary));
+      color: #061326;
+      font-weight: 900;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+    }
+    .simple-item strong { display: block; font-size: 14px; }
+    .simple-item span { display: block; font-size: 12.5px; color: var(--muted); }
+
+    .quote-box {
+      padding: 13px 15px;
+      border-radius: 14px;
+      background: rgba(91, 140, 255, 0.12);
+      border-left: 4px solid var(--accent);
+      font-size: 13.8px;
+      line-height: 1.48;
+    }
+
+    .loop-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .l-node {
+      padding: 9px 6px;
+      border-radius: 11px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      text-align: center;
+      font-size: 11.5px;
+    }
+    .l-node.on {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.16);
+      color: #fff;
+    }
+    .l-node strong { display: block; font-size: 12px; margin-top: 3px; }
+    .l-node span { display: block; font-size: 10.5px; color: var(--muted); }
+
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mini-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #0d152a;
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .mini-box strong { display: block; margin-bottom: 3px; font-size: 13px; }
+    .mini-box span { color: var(--muted); }
+
+    .task-strip {
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: rgba(34, 197, 94, 0.11);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .task-strip p { margin: 0; font-size: 13px; color: #dcfce7; }
+
+    /* RIGHT: OFICINA MANUAL */
+    .lab-top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 16px;
+      background: #0e172e;
+      border-bottom: 1px solid var(--border);
+    }
+    .lab-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lab-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lab-tab.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .demo-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .lab-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      overflow-y: auto;
+      background: #0a1022;
+    }
+
+    /* Pills & Code */
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #101a35;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pill-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .code-pre {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #050914;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #dbeafe;
+      white-space: pre-wrap;
+      line-height: 1.45;
+      max-height: 165px;
+      overflow-y: auto;
+    }
+
+    .info-card {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #0f1a36;
+      border-left: 4px solid var(--accent);
+      font-size: 12.5px;
+      color: #e0f2fe;
+    }
+
+    /* Dictionary Grid */
+    .dict-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      max-height: 270px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .dict-item {
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: #0f1832;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dict-item:hover { border-color: var(--accent); background: rgba(34, 211, 238, 0.1); }
+    .dict-term {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #67e8f9;
+      margin-bottom: 3px;
+    }
+    .dict-item p { margin: 0; font-size: 11.5px; color: #dbeafe; line-height: 1.38; }
+    .dict-analogy { display: block; margin-top: 3px; font-size: 11px; color: #fde68a; }
+
+    .field-group { margin-bottom: 6px; }
+    .field-group label { display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    .field-input {
+      width: 100%; padding: 8px 11px; border-radius: 10px;
+      border: 1px solid var(--border); background: #0d162e; color: #fff; font-size: 13px;
+    }
+    .field-input:focus { outline: none; border-color: var(--accent); }
+
+    /* SPOTLIGHT */
+    .spotlight {
+      outline: 3px solid var(--accent) !important;
+      outline-offset: -2px;
+      box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.25), 0 0 32px rgba(34, 211, 238, 0.55) !important;
+      position: relative;
+      z-index: 50;
+    }
+    .beacon {
+      position: fixed;
+      z-index: 120;
+      background: linear-gradient(135deg, #22d3ee, #5b8cff);
+      color: #041024;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+    }
+    .beacon.show { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* MODAL MONITOR */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(4, 8, 20, 0.76);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .modal-head img {
+      width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent);
+    }
+    .modal-card textarea {
+      width: 100%; min-height: 90px; padding: 10px 12px; border-radius: 11px;
+      border: 1px solid var(--border); background: #0a1022; color: #fff; font-family: var(--sans); font-size: 13.5px;
+    }
+
+    .hidden { display: none !important; }
+    canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 200; }
+
+    @media (max-width: 920px) {
+      html, body { height: auto; overflow: auto; }
+      .stage { grid-template-columns: 1fr; }
+      .dots-nav { display: none; }
+      .loop-strip, .dict-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div id="beacon" class="beacon"></div>
+
+  <!-- MODAL: PERGUNTE AO MONITOR VIA E-MAIL -->
+  <div id="monitorModal" class="modal-bg hidden" onclick="if(event.target===this) closeMonitor()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <img id="modalPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa" />
+        <div>
+          <strong style="font-size:16px;display:block;">Dúvida para o Monitor</strong>
+          <span style="font-size:12px;color:#67e8f9;">Eliézer Rosa • zico.josias@gmail.com</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="qNome">Seu nome</label>
+        <input id="qNome" class="field-input" type="text" placeholder="Como podemos te chamar?" />
+      </div>
+      <div class="field-group">
+        <label for="qMsg">Sua pergunta</label>
+        <textarea id="qMsg" placeholder="Escreva sua dúvida sobre os loops manuais, YAML, Markdown ou o dicionário..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="sendEmail('mailto')">📧 Enviar E-mail</button>
+        <button class="btn btn-accent btn-sm" onclick="sendEmail('gmail')">🌐 Abrir Gmail</button>
+        <button class="btn btn-sm" style="margin-left:auto;" onclick="closeMonitor()">Fechar</button>
+      </div>
+      <div id="qStatus" style="font-size:12px;margin-top:8px;color:#86efac;min-height:16px;"></div>
+    </div>
+  </div>
+
+  <!-- TOPO -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">⭐ BÔNUS 01</span>
+      <span class="brand-title">IDD Manual (Sem Extensão)</span>
+      <a class="back-link" href="./index.html">🏠 Trilha</a>
+      <a class="back-link" href="./aula-06-grafo-store-loop.html">← Aula 06</a>
+    </div>
+
+    <nav class="dots-nav" id="dotsNav" aria-label="Etapas"></nav>
+
+    <div class="top-right">
+      <button class="icon-btn" id="btnAudio" title="Ligar/Desligar voz">🔊 Voz</button>
+      <button class="monitor-btn" id="zone-monitor" onclick="openMonitor()" title="Clique para enviar uma pergunta por e-mail ao Monitor">
+        <img id="topPhoto" src="https://github.com/EliezerRosa.png" alt="Eliézer Rosa — Monitor da Aula" />
+        <div>
+          <strong>Eliézer Rosa</strong>
+          <span>Monitor • Tirar dúvida</span>
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- ESTÚDIO 2 COLUNAS -->
+  <main class="stage">
+    <!-- ESQUERDA: PROFESSOR-IA -->
+    <section class="card" id="zone-prof">
+      <div class="prof-top">
+        <div class="ai-avatar" id="aiAvatar" aria-hidden="true">
+          <svg width="74" height="74" viewBox="0 0 120 120" fill="none">
+            <defs>
+              <radialGradient id="bgG" cx="50%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#1f468a"/>
+                <stop offset="60%" stop-color="#0a142a"/>
+                <stop offset="100%" stop-color="#040814"/>
+              </radialGradient>
+              <linearGradient id="shellG" x1="20%" y1="10%" x2="82%" y2="95%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="35%" stop-color="#cbd8ec"/>
+                <stop offset="72%" stop-color="#647aa3"/>
+                <stop offset="100%" stop-color="#22304d"/>
+              </linearGradient>
+              <linearGradient id="visorG" x1="20%" y1="15%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="45%" stop-color="#070d1c"/>
+                <stop offset="100%" stop-color="#0f2142"/>
+              </linearGradient>
+              <radialGradient id="eyeG" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="30%" stop-color="#67e8f9"/>
+                <stop offset="70%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#0891b2" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.2" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <rect width="120" height="120" fill="url(#bgG)"/>
+            <path d="M18 98 C28 80, 92 80, 102 98 L112 120 L8 120 Z" fill="#1e293b"/>
+            <path d="M24 98 C35 87, 85 87, 96 98" stroke="#22d3ee" stroke-width="2" filter="url(#glow)"/>
+            <path d="M48 79 L72 79 L76 96 L44 96 Z" fill="#0f172a"/>
+            <rect x="21" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <rect x="92" y="43" width="7" height="20" rx="3.5" fill="#334155"/>
+            <line x1="24.5" y1="48" x2="24.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <line x1="95.5" y1="48" x2="95.5" y2="58" stroke="#22d3ee" stroke-width="1.6" filter="url(#glow)"/>
+            <path d="M60 14 C82 14, 94 27, 94 50 C94 69, 80 84, 60 85 C40 84, 26 69, 26 50 C26 27, 38 14, 60 14 Z" fill="url(#shellG)" stroke="#67e8f9" stroke-opacity="0.5"/>
+            <circle cx="60" cy="23" r="2.2" fill="#67e8f9" filter="url(#glow)"/>
+            <path d="M33 44 C33 34, 44 30, 60 30 C76 30, 87 34, 87 44 C87 62, 76 75, 60 76 C44 75, 33 62, 33 44 Z" fill="url(#visorG)"/>
+            <path d="M37 42 C39 35, 48 32, 60 32 C69 32, 75 34, 79 38 C64 38, 48 43, 38 51 Z" fill="#ffffff" fill-opacity="0.18"/>
+            <g class="ai-eyes">
+              <circle cx="47" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="47" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="47" cy="49" r="2.2" fill="#ffffff"/>
+              <circle cx="73" cy="49" r="8.5" fill="url(#eyeG)" filter="url(#glow)"/>
+              <circle cx="73" cy="49" r="4.8" fill="#062238" stroke="#67e8f9" stroke-width="1.1"/>
+              <circle cx="73" cy="49" r="2.2" fill="#ffffff"/>
+            </g>
+            <g class="ai-wave" style="transform-origin:60px 65px;" filter="url(#glow)">
+              <rect x="49" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+              <rect x="53.5" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="58.5" y="61" width="3" height="9" rx="1.2" fill="#ffffff"/>
+              <rect x="64" y="62.5" width="2.2" height="6" rx="1" fill="#67e8f9"/>
+              <rect x="68.5" y="64" width="2.2" height="3" rx="1" fill="#38bdf8"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="prof-info">
+          <h1 id="stepTitle">Aula Bônus 01 — IDD Manual em Micro-Loops</h1>
+          <p class="prof-speech" id="profSpeech">Hoje você aprende a rodar o pipeline do IDD na mão, usando só arquivos simples e qualquer chat de IA!</p>
+        </div>
+
+        <button class="voice-pill" onclick="replayCurrent()">🔊 Ouvir</button>
+      </div>
+
+      <div class="prof-body" id="profBody"></div>
+
+      <div class="prof-footer">
+        <button class="btn btn-sm" id="btnBack" onclick="prevStep()">← Voltar</button>
+        <button class="btn btn-primary" id="btnNext" onclick="nextStep()">Aprender os Micro-Loops →</button>
+      </div>
+    </section>
+
+    <!-- DIREITA: OFICINA PRÁTICA MANUAL -->
+    <section class="card" id="zone-lab">
+      <div class="lab-top">
+        <div class="lab-tabs">
+          <button class="lab-tab active" data-tab="loops" onclick="showLab('loops')">1. Micro-Loops (Chat)</button>
+          <button class="lab-tab" data-tab="files" onclick="showLab('files')">2. Arquivos (.md/.yaml)</button>
+          <button class="lab-tab" data-tab="dict" onclick="showLab('dict')">3. Dicionário Técnico</button>
+        </div>
+        <span class="demo-tag">⭐ Kit Manual IDD</span>
+      </div>
+
+      <div class="lab-body">
+        <!-- ABA 1: GERADOR DE MICRO-LOOPS PARA COLAR NO CHAT DA IA -->
+        <div id="lab-loops">
+          <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;">
+            <div class="field-group" style="margin:0;">
+              <label for="appNameIn">💡 Digite o nome do SEU app (o prompt adapta na hora!):</label>
+              <input id="appNameIn" class="field-input" value="Meu Cofrinho de Metas" oninput="renderLoopPrompt()" />
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="copyLoopPrompt()">📋 Copiar Prompt</button>
+          </div>
+
+          <div class="pill-row">
+            <button class="pill-btn active" id="lp1" onclick="selectLoop(1)">Loop 1: Intenção &amp; Regras</button>
+            <button class="pill-btn" id="lp2" onclick="selectLoop(2)">Loop 2: MER &amp; UML</button>
+            <button class="pill-btn" id="lp3" onclick="selectLoop(3)">Loop 3: Plano + Código</button>
+            <button class="pill-btn" id="lp4" onclick="selectLoop(4)">Loop 4: Caçar Drift</button>
+          </div>
+
+          <div class="info-card" id="loopGoal"></div>
+          <pre class="code-pre" id="loopPromptOut"></pre>
+          <div id="copyFeedback" style="font-size:11.5px;color:#86efac;min-height:15px;"></div>
+        </div>
+
+        <!-- ABA 2: COMO USAR OS ARQUIVOS (.md, .yaml, .mmd, .json) -->
+        <div id="lab-files" class="hidden">
+          <div class="pill-row">
+            <button class="pill-btn active" id="ft-md" onclick="selectFileType('md')">📄 .md (Markdown)</button>
+            <button class="pill-btn" id="ft-yaml" onclick="selectFileType('yaml')">📋 .yaml (Contrato)</button>
+            <button class="pill-btn" id="ft-mmd" onclick="selectFileType('mmd')">🗂️ .mmd (Desenho MER)</button>
+            <button class="pill-btn" id="ft-json" onclick="selectFileType('json')">📖 .json (Dicionário)</button>
+          </div>
+
+          <div class="info-card" id="fileExplain"></div>
+          <pre class="code-pre" id="fileSample"></pre>
+
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button class="btn btn-accent btn-sm" onclick="copyCurrentSample()">📋 Copiar Modelo</button>
+            <button class="btn btn-ok btn-sm" onclick="downloadCurrentSample()">⬇️ Baixar Arquivo Modelo</button>
+          </div>
+        </div>
+
+        <!-- ABA 3: DICIONÁRIO DE TERMOS TÉCNICOS SEM MEDO -->
+        <div id="lab-dict" class="hidden">
+          <input id="dictSearch" class="field-input" placeholder="🔍 Buscar termo (ex: yaml, markdown, drift, loop, git...)" oninput="renderDict()" />
+          <div class="dict-grid" id="dictGrid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VOZ & SOM (Ritmo normal e calmo, sem delay longo)
+    // =========================================================================
+    let voiceEnabled = true;
+    let runToken = 0;
+    let autoplayBlocked = false;
+    let audioCtx = null;
+
+    function beep(freq = 520, dur = 0.08) {
+      if (!voiceEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = freq;
+        g.gain.value = 0.06;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function getPtVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const list = window.speechSynthesis.getVoices();
+      return list.find(v => /pt-br/i.test(v.lang)) || list.find(v => /^pt/i.test(v.lang)) || null;
+    }
+
+    function stopAllVoice() {
+      runToken++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('aiAvatar').classList.remove('speaking');
+      clearSpotlight();
+    }
+
+    function speakAsync(text, token) {
+      return new Promise(resolve => {
+        const av = document.getElementById('aiAvatar');
+        if (!voiceEnabled || !('speechSynthesis' in window)) {
+          setTimeout(resolve, 2200);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        let settled = false;
+        let started = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          av.classList.remove('speaking');
+          resolve();
+        };
+
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'pt-BR';
+        u.rate = 1.0;
+        const v = getPtVoice();
+        if (v) u.voice = v;
+
+        const guard = setTimeout(() => {
+          if (!started && !settled && token === runToken) {
+            autoplayBlocked = true;
+            const hint = document.getElementById('unlockHint');
+            if (hint) hint.classList.remove('hidden');
+            setTimeout(finish, 2400);
+          }
+        }, 550);
+
+        const maxWait = setTimeout(() => { clearTimeout(guard); finish(); }, 12500);
+
+        u.onstart = () => {
+          started = true;
+          autoplayBlocked = false;
+          clearTimeout(guard);
+          av.classList.add('speaking');
+          const hint = document.getElementById('unlockHint');
+          if (hint) hint.classList.add('hidden');
+        };
+        u.onend = () => { clearTimeout(guard); clearTimeout(maxWait); finish(); };
+        u.onerror = () => { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, started ? 0 : 2200); };
+
+        try { window.speechSynthesis.speak(u); } catch (_) { clearTimeout(guard); clearTimeout(maxWait); setTimeout(finish, 2200); }
+      });
+    }
+
+    function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // =========================================================================
+    // 2. SPOTLIGHT DA INTRODUÇÃO (3 Zonas)
+    // =========================================================================
+    const TOUR_POINTS = [
+      {
+        id: 'zone-prof',
+        badge: '① Professor-IA (Guia Manual)',
+        speech: 'Aqui na esquerda eu ensino como aplicar todo o pipeline do IDD na mão, dando passos pequenos em loops curtos com qualquer chat de IA.'
+      },
+      {
+        id: 'zone-lab',
+        badge: '② Kit Manual: Loops, Arquivos e Dicionário',
+        speech: 'Aqui na direita você tem prompts prontos para copiar em 4 micro-loops, modelos dos arquivos ponto md e ponto yaml, e um dicionário traduzindo cada termo técnico sem complicação.'
+      },
+      {
+        id: 'zone-monitor',
+        badge: '③ Monitor Eliézer Rosa',
+        speech: 'E no topo direito está o monitor Eliézer Rosa. Se tiver qualquer dúvida ao testar no seu computador, clique na foto dele para enviar um e-mail.'
+      }
+    ];
+
+    function clearSpotlight() {
+      document.querySelectorAll('.spotlight').forEach(e => e.classList.remove('spotlight'));
+      document.querySelectorAll('.simple-item.active').forEach(e => e.classList.remove('active'));
+      document.getElementById('beacon').classList.remove('show');
+    }
+
+    function highlightPoint(idx) {
+      clearSpotlight();
+      const pt = TOUR_POINTS[idx];
+      if (!pt) return;
+      const el = document.getElementById(pt.id);
+      if (!el) return;
+      el.classList.add('spotlight');
+      const items = document.querySelectorAll('#introList .simple-item');
+      if (items[idx]) items[idx].classList.add('active');
+
+      const r = el.getBoundingClientRect();
+      const b = document.getElementById('beacon');
+      b.textContent = pt.badge;
+      b.classList.add('show');
+      b.style.top = Math.max(8, Math.min(window.innerHeight - 42, r.top + 10)) + 'px';
+      b.style.left = Math.max(12, Math.min(window.innerWidth - 295, r.left + 12)) + 'px';
+      document.getElementById('profSpeech').textContent = pt.speech;
+      beep(470 + idx * 55, 0.07);
+    }
+
+    async function runIntroTour() {
+      const token = ++runToken;
+      clearSpotlight();
+      const welcome = 'Bem-vindo à Aula Bônus 1! Hoje você vai descobrir como fazer na mão tudo o que a extensão IDD-IDE faz, usando apenas arquivos de texto e o chat da IA.';
+      document.getElementById('profSpeech').textContent = welcome;
+      await speakAsync(welcome, token);
+      if (token !== runToken) return;
+      await wait(450);
+
+      for (let i = 0; i < TOUR_POINTS.length; i++) {
+        if (token !== runToken) return;
+        highlightPoint(i);
+        await speakAsync(TOUR_POINTS[i].speech, token);
+        if (token !== runToken) return;
+        await wait(550);
+      }
+
+      if (token !== runToken) return;
+      clearSpotlight();
+      const endTxt = 'Tudo pronto! Clique em Aprender os Micro-Loops aqui embaixo.';
+      document.getElementById('profSpeech').textContent = endTxt;
+      await speakAsync(endTxt, token);
+    }
+
+    async function explainSinglePoint(idx) {
+      const token = ++runToken;
+      highlightPoint(idx);
+      await speakAsync(TOUR_POINTS[idx].speech, token);
+    }
+
+    // =========================================================================
+    // 3. MONITOR DA AULA (E-MAIL PARA zico.josias@gmail.com)
+    // =========================================================================
+    const MONITOR_EMAIL = 'zico.josias@gmail.com';
+    const FALLBACK_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#22d3ee"/><text x="40" y="50" text-anchor="middle" fill="#061326" font-family="Segoe UI,sans-serif" font-size="28" font-weight="800">ER</text></svg>'
+    );
+
+    ['topPhoto', 'modalPhoto'].forEach(id => {
+      const img = document.getElementById(id);
+      img.onerror = () => { img.onerror = null; img.src = FALLBACK_AVATAR; };
+    });
+
+    function openMonitor() {
+      document.getElementById('qStatus').textContent = '';
+      document.getElementById('monitorModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('qMsg').focus(), 60);
+    }
+    function closeMonitor() { document.getElementById('monitorModal').classList.add('hidden'); }
+
+    function sendEmail(via) {
+      const nome = document.getElementById('qNome').value.trim() || 'Aluno(a) Bônus 01';
+      const msg = document.getElementById('qMsg').value.trim();
+      const st = document.getElementById('qStatus');
+      if (!msg) { st.style.color = '#fca5a5'; st.textContent = 'Escreva sua pergunta primeiro.'; return; }
+      const subject = `Dúvida Aula Bônus 01 (IDD Manual) — ${STEPS[step].label}`;
+      const body = `Olá Eliézer,\n\nNome: ${nome}\nEtapa: ${STEPS[step].title}\n\nPergunta:\n${msg}`;
+      if (via === 'mailto') {
+        window.location.href = `mailto:${MONITOR_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        st.style.color = '#86efac'; st.textContent = `Abrindo seu e-mail para ${MONITOR_EMAIL}...`;
+      } else {
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(MONITOR_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        st.style.color = '#86efac'; st.textContent = `Gmail aberto para ${MONITOR_EMAIL}!`;
+      }
+    }
+
+    // =========================================================================
+    // 4. OFICINA MANUAL: MICRO-LOOPS + MODELOS DE ARQUIVOS + DICIONÁRIO
+    // =========================================================================
+    function showLab(name) {
+      document.querySelectorAll('.lab-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      ['loops', 'files', 'dict'].forEach(t => document.getElementById('lab-' + t).classList.toggle('hidden', t !== name));
+    }
+
+    // --- ABA 1: 4 MICRO-LOOPS ---
+    let activeLoop = 1;
+
+    function getLoopData(loopNum, appName) {
+      const app = (appName || 'Meu App').trim();
+      const map = {
+        1: {
+          goal: '🔁 <strong>Loop 1 (Descoberta — SEM código ainda!):</strong> Você conta sua ideia e pede à IA que faça perguntas para fechar Intenção, Regras e Dicionário.',
+          prompt: `Estou construindo "${app}" usando o Paradigma IDD (passo pequeno, sem gerar código ainda!).
+1. Faça 3 perguntas curtas sobre pontos que ainda podem gerar dúvida.
+2. Depois das minhas respostas, monte para mim:
+   - Um arquivo intencao.md (o quê e por quê)
+   - Um arquivo app.intent.yaml (regras inegociáveis + critérios de aceite)
+   - Um dicionario.json com os termos oficiais.
+NÃO gere código ainda!`
+        },
+        2: {
+          goal: '🔁 <strong>Loop 2 (Planta da Casa — MER + UML):</strong> Com a intenção fechada, a IA desenha os dados (MER) e os estados (UML) para você aprovar antes de codar.',
+          prompt: `Com base no nosso app.intent.yaml de "${app}", faça apenas a modelagem antes do código:
+1. Crie o arquivo dominio.mmd (Mermaid) mostrando as entidades e ligações 1 para N.
+2. Liste os estados possíveis do app (ex: Aberto, Concluído, Encerrado) e o que é proibido em cada estado.
+Me mostre tudo em linguagem simples para eu aprovar antes de passar ao Loop 3.`
+        },
+        3: {
+          goal: '🔁 <strong>Loop 3 (Confirm-Once → Código + Testes):</strong> A IA mostra um plano curto. Você diz "aprovado", e só então ela gera código + testes.',
+          prompt: `Aprovado o MER e a UML de "${app}"! Agora siga o princípio Confirm-Once:
+1. Primeiro me mostre um plano de 4 linhas do que vai criar.
+2. Assim que eu responder "OK", gere o código completo + 1 teste para cada critério de aceite do nosso app.intent.yaml.
+3. Nunca mexa em campos protegidos (read_only) nem invente nomes fora do dicionario.json.`
+        },
+        4: {
+          goal: '🔁 <strong>Loop 4 (Caçador de Drift — Seu Verifier Manual):</strong> Depois de gerado ou editado, você pede uma auditoria honesta comparando o código ao contrato.',
+          prompt: `Atue como o Intent Verifier do IDD para "${app}". Compare o código atual com nosso app.intent.yaml e dominio.mmd e responda com uma tabela simples:
+1. Alguma regra inegociável foi violada?
+2. Algum campo somente-leitura foi alterado?
+3. Há algum termo fora do dicionario.json ou vazamento de senha em log?
+Se tudo estiver certo, diga "0 DRIFTS". Se houver erro, diga a linha exata.`
+        }
+      };
+      return map[loopNum];
+    }
+
+    function selectLoop(n) {
+      activeLoop = n;
+      [1, 2, 3, 4].forEach(i => document.getElementById('lp' + i).classList.toggle('active', i === n));
+      renderLoopPrompt();
+      beep(490 + n * 45, 0.07);
+    }
+
+    function renderLoopPrompt() {
+      const app = document.getElementById('appNameIn').value;
+      const d = getLoopData(activeLoop, app);
+      document.getElementById('loopGoal').innerHTML = d.goal;
+      document.getElementById('loopPromptOut').textContent = d.prompt;
+      document.getElementById('copyFeedback').textContent = '';
+    }
+
+    function copyLoopPrompt() {
+      const txt = document.getElementById('loopPromptOut').textContent;
+      navigator.clipboard?.writeText(txt);
+      document.getElementById('copyFeedback').textContent = '✅ Prompt do Loop ' + activeLoop + ' copiado! Cole direto no chat da sua IA (Copilot, ChatGPT, Claude ou Gemini).';
+      beep(660, 0.09);
+    }
+
+    // --- ABA 2: MODELOS DE ARQUIVOS (.md, .yaml, .mmd, .json) ---
+    let activeFileType = 'md';
+    const FILE_MODELS = {
+      md: {
+        name: 'intencao.md',
+        explain: '📄 <strong>.md (Markdown)</strong> — É texto comum com <code>#</code> para títulos e <code>-</code> para listas. No IDD usamos para escrever sua <strong>Intenção</strong> e registrar <strong>Decisões humanas</strong> (<code>decisoes.md</code>) que qualquer pessoa lê fácil.',
+        content: `# Intenção — Meu Cofrinho de Metas
+
+## O quê eu quero
+Guardar dinheiro aos poucos até alcançar minha meta pessoal.
+
+## Decisões já tomadas
+- [x] D-001: Nunca permitir saldo negativo.
+- [x] D-002: Depois de encerrado, o cofrinho não aceita novos depósitos.`
+      },
+      yaml: {
+        name: 'cofrinho.intent.yaml',
+        explain: '📋 <strong>.yaml (YAML)</strong> — É uma "ficha organizada" com <code>chave: valor</code> e recuos de 2 espaços. É o coração do <code>idd-ide</code> porque tanto humanos quanto máquinas (e a IA) leem sem ambiguidade!',
+        content: `module: cofrinho/metas
+intent: "Controlar depósitos e retiradas de uma meta pessoal"
+
+constraints:
+  - "Nunca aceitar valor zero ou negativo"
+  - "Nunca permitir saldo negativo"
+
+acceptance:
+  - "Depósito positivo soma ao saldo"
+  - "Retirada maior que o saldo é bloqueada"
+
+state_mutation:
+  allowed_fields: ["saldo"]
+  read_only_fields: ["historicoSalvo"]`
+      },
+      mmd: {
+        name: 'dominio.mmd',
+        explain: '🗂️ <strong>.mmd (Mermaid)</strong> — É um texto simples que vira <strong>diagrama visual automaticamente</strong> no VS Code, no GitHub e na extensão <code>idd-ide</code>! Usamos para desenhar o MER (dados) e a UML (estados).',
+        content: `classDiagram
+  class Cofrinho {
+    +uuid id PK
+    +string nome_meta
+    +int valor_meta
+    +string status
+  }
+  class Movimentacao {
+    +uuid id PK
+    +uuid cofrinho_id FK
+    +int valor
+    +string motivo
+  }
+  Cofrinho "1" --> "N" Movimentacao : registra`
+      },
+      json: {
+        name: 'dicionario.json',
+        explain: '📖 <strong>.json (JSON)</strong> — É uma lista estruturada entre chaves <code>{ }</code> usada por sistemas. No IDD guarda o <strong>Dicionário Ubíquo</strong> (o significado oficial de cada palavra do seu projeto).',
+        content: `{
+  "projeto": "Meu Cofrinho de Metas",
+  "termos": {
+    "Cofrinho": "Espaço com uma única Meta e Saldo Guardado.",
+    "Depositar": "Somar um valor positivo ao Saldo Guardado.",
+    "Retirar": "Subtrair valor positivo sem deixar o saldo negativo.",
+    "Encerrar": "Fechar definitivamente o Cofrinho (sem volta)."
+  }
+}`
+      }
+    };
+
+    function selectFileType(key) {
+      activeFileType = key;
+      ['md', 'yaml', 'mmd', 'json'].forEach(k => document.getElementById('ft-' + k).classList.toggle('active', k === key));
+      const f = FILE_MODELS[key];
+      document.getElementById('fileExplain').innerHTML = f.explain;
+      document.getElementById('fileSample').textContent = f.content;
+      beep(540, 0.06);
+    }
+
+    function copyCurrentSample() {
+      navigator.clipboard?.writeText(FILE_MODELS[activeFileType].content);
+      beep(660, 0.09);
+    }
+    function downloadCurrentSample() {
+      const f = FILE_MODELS[activeFileType];
+      downloadFile(f.name, f.content);
+    }
+
+    // --- ABA 3: DICIONÁRIO TÉCNICO SEM MEDO ---
+    const DICTIONARY = [
+      { term: 'YAML (.yaml)', def: 'Formato de texto com "chave: valor" e espaços no início da linha.', analogy: '💡 Como uma ficha de cadastro bem arrumada.' },
+      { term: 'Markdown (.md)', def: 'Texto simples que usa # para título e - para tópicos.', analogy: '💡 Como um bloco de notas bonito que vira página.' },
+      { term: 'Mermaid (.mmd)', def: 'Texto simples que o computador desenha como diagrama (MER/UML).', analogy: '💡 Você escreve "A --> B" e aparece a caixinha com seta!' },
+      { term: 'JSON (.json)', def: 'Formato de dados entre { chaves } e "aspas", padrão da internet.', analogy: '💡 Como uma caixa organizadora com etiquetas.' },
+      { term: 'Loop (Iteração)', def: 'Ciclo pequeno: pedir pouco → conferir → aprovar → repetir.', analogy: '💡 Subir uma escada degrau por degrau, sem tropeçar.' },
+      { term: 'Prompt', def: 'O pedido ou instrução que você escreve no chat para a IA.', analogy: '💡 O bilhete claro que você entrega ao assistente.' },
+      { term: 'Invariante', def: 'Regra de negócio que NUNCA pode ser quebrada no aplicativo.', analogy: '💡 Lei da física do seu app (ex: saldo nunca negativo).' },
+      { term: 'Drift (Desvio)', def: 'Quando o código se afasta do que você combinou na Intenção.', analogy: '💡 Pedir bolo de cenoura e sair torta de limão.' },
+      { term: 'Hash (SHA-256)', def: 'Código único gerado a partir de um texto; muda se trocar 1 letra.', analogy: '💡 Impressão digital ou lacre de segurança do arquivo.' },
+      { term: 'Git / Commit', def: 'Sistema que salva "fotos" do seu projeto ao longo do tempo.', analogy: '💡 Botão "Salvar Fase" de videogame para nunca perder nada.' },
+      { term: 'IDE', def: 'Programa onde você vê suas pastas, arquivos e o chat da IA juntos.', analogy: '💡 A bancada de oficina do Dev do Futuro (VS Code / Antigravity).' },
+      { term: 'Confirm-Once', def: 'A IA mostra o plano antes; você aprova 1 vez e ela executa.', analogy: '💡 Aprovar o orçamento do marceneiro antes de cortar a madeira.' }
+    ];
+
+    function renderDict() {
+      const q = (document.getElementById('dictSearch')?.value || '').trim().toLowerCase();
+      const filtered = DICTIONARY.filter(item =>
+        !q || item.term.toLowerCase().includes(q) || item.def.toLowerCase().includes(q) || item.analogy.toLowerCase().includes(q)
+      );
+      document.getElementById('dictGrid').innerHTML = filtered.map((d, i) => `
+        <div class="dict-item" onclick="speakDict(${i}, '${d.term.replace(/'/g, '')}', '${d.def.replace(/'/g, '')}')">
+          <div class="dict-term"><span>${d.term}</span><span>🔊</span></div>
+          <p>${d.def}</p>
+          <span class="dict-analogy">${d.analogy}</span>
+        </div>
+      `).join('') || '<div style="color:var(--muted);font-size:13px;">Nenhum termo encontrado.</div>';
+    }
+
+    function speakDict(idx, term, def) {
+      const cleanTerm = term.replace(/\([^)]*\)/g, '');
+      const msg = `${cleanTerm}: ${def}`;
+      document.getElementById('profSpeech').textContent = msg;
+      speakAsync(msg, ++runToken);
+    }
+
+    function downloadFile(name, content) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+      a.download = name;
+      a.click();
+      beep(680, 0.1);
+    }
+
+    function downloadFullKit() {
+      const app = document.getElementById('appNameIn').value.trim() || 'Meu App IDD';
+      const kit = `====================================================
+KIT MANUAL IDD (SEM EXTENSÃO) — ${app}
+Baseado no Paradigma IDD v1.0-rc1 (Eliézer Rosa)
+====================================================
+
+PASSO A PASSO EM 4 MICRO-LOOPS NO CHAT DA IA:
+
+--- LOOP 1: INTENÇÃO, REGRAS E DICIONÁRIO ---
+${getLoopData(1, app).prompt}
+
+--- LOOP 2: MER (DADOS) E UML (ESTADOS) ---
+${getLoopData(2, app).prompt}
+
+--- LOOP 3: CONFIRM-ONCE (PLANO + CÓDIGO + TESTES) ---
+${getLoopData(3, app).prompt}
+
+--- LOOP 4: CAÇADOR DE DRIFT (VERIFIER MANUAL) ---
+${getLoopData(4, app).prompt}
+
+====================================================
+ESTRUTURA SUGERIDA DA SUA PASTA:
+  meu-projeto/
+    intencao.md           (texto simples em Markdown)
+    app.intent.yaml       (regras + critérios em YAML)
+    dominio.mmd           (desenho MER em Mermaid)
+    dicionario.json       (significado oficial dos termos)
+====================================================`;
+      downloadFile('kit-manual-idd-4-loops.txt', kit);
+    }
+
+    // =========================================================================
+    // 5. ROTEIRO DA AULA BÔNUS 01 — PIPELINE MANUAL EM MICRO-LOOPS (6 Etapas)
+    // =========================================================================
+    let step = 0;
+    const doneSteps = new Set();
+
+    const STEPS = [
+      {
+        label: '0. Início',
+        title: 'Aula Bônus 01 — IDD Manual (Sem Extensão)',
+        speech: 'Bem-vindo à Aula Bônus 1! Hoje você vai descobrir como fazer na mão tudo o que a extensão IDD-IDE faz, usando apenas arquivos de texto e o chat da IA.',
+        nextLabel: 'Aprender os Micro-Loops →',
+        render: () => `
+          <div class="simple-list" id="introList">
+            <div class="simple-item" onclick="explainSinglePoint(0)">
+              <span class="num-circle">1</span>
+              <div><strong>Professor-IA (esquerda)</strong><span>Mostra como trabalhar em passos pequenos (micro-loops).</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(1)">
+              <span class="num-circle">2</span>
+              <div><strong>Kit Manual IDD (direita)</strong><span>Prompts copiáveis, modelos <code>.md/.yaml/.mmd/.json</code> e dicionário.</span></div>
+            </div>
+            <div class="simple-item" onclick="explainSinglePoint(2)">
+              <span class="num-circle">3</span>
+              <div><strong>Monitor Eliézer Rosa (topo direito)</strong><span>Clique na foto para enviar sua dúvida por e-mail.</span></div>
+            </div>
+          </div>
+          <div class="task-strip">
+            <p>⭐ Você já pode aplicar o Paradigma IDD <strong>hoje mesmo</strong> com qualquer chat de IA!</p>
+            <button id="unlockHint" class="btn btn-accent btn-sm hidden" onclick="runIntroTour()">🔊 Ativar Voz</button>
+          </div>
+        `
+      },
+      {
+        label: '1. Loops',
+        title: 'O Segredo: Trabalhar em Micro-Loops Pequenos',
+        speech: 'O maior erro de quem usa chat de IA é pedir o aplicativo inteiro numa única mensagem gigante. No IDD manual, você divide em 4 loops pequenos: primeiro descobre a intenção, depois desenha o MER e a UML, depois aprova o plano e gera o código, e por fim audita se há drift.',
+        nextLabel: 'Próximo: Arquivos (.md/.yaml) →',
+        render: () => `
+          <div class="loop-strip">
+            <div class="l-node on">🔁<strong>Loop 1</strong><span>Intenção &amp; Regras</span></div>
+            <div class="l-node on">🔁<strong>Loop 2</strong><span>MER &amp; UML</span></div>
+            <div class="l-node on">🔁<strong>Loop 3</strong><span>Plano + Código</span></div>
+            <div class="l-node on">🔁<strong>Loop 4</strong><span>Caçar Drift</span></div>
+          </div>
+          <div class="quote-box">
+            <strong>Por que fazer 4 loops pequenos em vez de 1 pedido gigante?</strong><br/>
+            Porque em cada volta você confere um pedaço pequeno, corrige rápido se algo saiu diferente e <strong>nunca perde o controle do projeto</strong>!
+          </div>
+          <div class="task-strip">
+            <p><strong>Teste ao lado:</strong> digite o nome de um app seu e clique nos 4 botões de Loop!</p>
+            <button class="btn btn-accent btn-sm" onclick="showLab('loops'); selectLoop(1);">🔁 Ver Loop 1</button>
+          </div>
+        `
+      },
+      {
+        label: '2. Arquivos',
+        title: 'Os 4 Arquivos que Substituem a Extensão Hoje',
+        speech: 'A extensão IDD-IDE apenas automatiza arquivos de texto muito simples que você mesmo pode criar na sua pasta: ponto md para texto humano, ponto yaml para regras estruturadas, ponto mmd para diagramas e ponto json para o dicionário de termos.',
+        nextLabel: 'Próximo: Usando no Chat →',
+        render: () => `
+          <div class="mini-grid">
+            <div class="mini-box"><strong>📄 .md (Markdown)</strong><span>Texto fácil de ler: <code>intencao.md</code> e <code>decisoes.md</code>.</span></div>
+            <div class="mini-box"><strong>📋 .yaml (YAML)</strong><span>Ficha estruturada de regras: <code>app.intent.yaml</code>.</span></div>
+            <div class="mini-box"><strong>🗂️ .mmd (Mermaid)</strong><span>Texto que vira diagrama visual: <code>dominio.mmd</code>.</span></div>
+            <div class="mini-box"><strong>📖 .json (JSON)</strong><span>Dicionário oficial de termos: <code>dicionario.json</code>.</span></div>
+          </div>
+          <div class="task-strip">
+            <p>Explore e baixe os 4 arquivos-modelo na aba <strong>2. Arquivos</strong> ao lado!</p>
+            <button class="btn btn-accent btn-sm" onclick="showLab('files'); selectFileType('yaml');">📋 Ver exemplo .yaml</button>
+          </div>
+        `
+      },
+      {
+        label: '3. No Chat',
+        title: 'Como Conduzir o Chat da IA Passo a Passo',
+        speech: 'Na prática, você cola o prompt do Loop 1 no chat do Copilot, ChatGPT, Claude ou Gemini. A IA te devolve perguntas e os arquivos. Você salva na sua pasta, confere com calma e só aí cola o prompt do Loop 2. Você é o maestro; a IA é a orquestra!',
+        nextLabel: 'Próximo: Dicionário →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Ritmo de Ouro em qualquer Chat de IA:</strong><br/>
+            1. Cola o prompt do Loop atual (ex: <em>"NÃO gere código ainda"</em>)<br/>
+            2. Lê a resposta e corrige o que não gostou<br/>
+            3. Salva o arquivo na pasta (<code>.md</code>, <code>.yaml</code> ou <code>.mmd</code>)<br/>
+            4. Só então avança para o próximo Loop!
+          </div>
+          <div class="task-strip">
+            <p>Veja o prompt do <strong>Loop 4 (Caçar Drift)</strong> pronto para auditar qualquer app:</p>
+            <button class="btn btn-accent btn-sm" onclick="showLab('loops'); selectLoop(4);">🔍 Ver Prompt do Loop 4</button>
+          </div>
+        `
+      },
+      {
+        label: '4. Dicionário',
+        title: 'Dicionário Técnico Sem Medo (YAML, MD, Drift...)',
+        speech: 'Esqueceu o que significa YAML, Markdown, Mermaid, JSON, Drift ou Commit? Sem problema! Clique na aba 3 Dicionário Técnico ao lado. Cada termo tem uma explicação em uma frase, uma analogia do dia a dia e áudio se você clicar no cartão!',
+        nextLabel: 'Próximo: Baixar Kit →',
+        render: () => `
+          <div class="quote-box">
+            <strong>Sem decorar sigla difícil!</strong><br/>
+            Na aba <strong>3. Dicionário Técnico</strong> ao lado você pesquisa qualquer palavra na hora — e pode clicar no cartão para eu ler a explicação em voz alta para você.
+          </div>
+          <div class="task-strip">
+            <p>Experimente pesquisar <strong>"yaml"</strong> ou clicar em <strong>"Drift"</strong> no dicionário:</p>
+            <button class="btn btn-accent btn-sm" onclick="showLab('dict'); document.getElementById('dictSearch').focus();">📖 Abrir Dicionário</button>
+          </div>
+        `
+      },
+      {
+        label: '5. Kit Pronto',
+        title: '🎁 Seu Kit Manual IDD Pronto para Usar Hoje!',
+        speech: 'Parabéns! Agora você não depende de nenhuma extensão para praticar o Paradigma I.D.D. com excelência. Baixe o seu Kit Manual com os 4 micro-loops personalizados para o seu app e comece seu primeiro projeto real hoje mesmo!',
+        nextLabel: '🏆 Concluir Aula Bônus',
+        render: () => `
+          <div class="quote-box" style="border-left-color:var(--ok-bright);">
+            <strong>Você agora tem autonomia total:</strong><br/>
+            ✅ Sabe quebrar qualquer app em <strong>4 micro-loops seguros</strong><br/>
+            ✅ Sabe usar <code>.md</code>, <code>.yaml</code>, <code>.mmd</code> e <code>.json</code> na mão<br/>
+            ✅ Tem um <strong>Dicionário Técnico</strong> simples sempre à mão!
+          </div>
+          <div class="task-strip">
+            <p>Baixe seu kit completo de prompts para usar em qualquer chat de IA:</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ok btn-sm" onclick="downloadFullKit()">⬇️ Baixar Kit 4 Micro-Loops (.txt)</button>
+              <a class="btn btn-sm" href="./aula-01-dev-do-futuro-idd.html">↺ Início (Aula 01)</a>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    function renderDots() {
+      document.getElementById('dotsNav').innerHTML = STEPS.map((s, i) => `
+        <button class="step-dot ${i===step?'active':''} ${doneSteps.has(i)?'done':''}" onclick="goStep(${i})">
+          ${doneSteps.has(i) ? '✓ ' : ''}${s.label}
+        </button>
+      `).join('');
+    }
+
+    function renderStep(speakNow = true) {
+      stopAllVoice();
+      const s = STEPS[step];
+      document.getElementById('stepTitle').textContent = s.title;
+      document.getElementById('profSpeech').textContent = s.speech;
+      document.getElementById('profBody').innerHTML = s.render();
+      document.getElementById('btnBack').disabled = step === 0;
+      document.getElementById('btnNext').textContent = s.nextLabel;
+      renderDots();
+
+      if (step === 1 || step === 3) showLab('loops');
+      else if (step === 2) showLab('files');
+      else if (step === 4) showLab('dict');
+      else if (step === 5) showLab('loops');
+
+      if (speakNow) {
+        if (step === 0) runIntroTour();
+        else speakAsync(s.speech, ++runToken);
+      }
+    }
+
+    function goStep(i) {
+      step = Math.max(0, Math.min(STEPS.length - 1, i));
+      renderStep(true);
+    }
+    function prevStep() { if (step > 0) goStep(step - 1); }
+    function nextStep() {
+      doneSteps.add(step);
+      if (step < STEPS.length - 1) goStep(step + 1);
+      else {
+        renderDots();
+        confetti();
+        const msg = 'Parabéns! Você concluiu a Aula Bônus 1 e já consegue aplicar todo o Paradigma I.D.D. manualmente em qualquer chat de IA!';
+        document.getElementById('profSpeech').textContent = msg;
+        speakAsync(msg, ++runToken);
+      }
+    }
+    function replayCurrent() {
+      if (step === 0) runIntroTour();
+      else speakAsync(STEPS[step].speech, ++runToken);
+    }
+
+    document.getElementById('btnAudio').onclick = (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.textContent = voiceEnabled ? '🔊 Voz' : '🔇 Mudo';
+      if (!voiceEnabled) stopAllVoice();
+    };
+
+    function confetti() {
+      const c = document.getElementById('confetti');
+      const ctx = c.getContext('2d');
+      c.width = innerWidth; c.height = innerHeight;
+      const p = Array.from({ length: 95 }, () => ({
+        x: Math.random() * c.width, y: -20 - Math.random() * 180,
+        r: 5 + Math.random() * 4, vy: 2.8 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2.2,
+        col: ['#f59e0b', '#22d3ee', '#22c55e', '#5b8cff'][Math.floor(Math.random() * 4)]
+      }));
+      let f = 0;
+      (function loop() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        p.forEach(o => { o.x += o.vx; o.y += o.vy; ctx.fillStyle = o.col; ctx.fillRect(o.x, o.y, o.r, o.r); });
+        if (++f < 135) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, c.width, c.height);
+      })();
+    }
+
+    // INIT
+    renderLoopPrompt();
+    selectFileType('md');
+    renderDict();
+    if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    renderStep(false);
+    setTimeout(() => { if (step === 0) runIntroTour(); }, 300);
+
+    document.addEventListener('pointerdown', ev => {
+      if (autoplayBlocked && step === 0 && !ev.target.closest('button, input, textarea, .simple-item')) {
+        autoplayBlocked = false;
+        runIntroTour();
+      }
+    }, { once: true });
+  </script>
+</body>
+</html>
