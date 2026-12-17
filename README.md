@@ -19,6 +19,11 @@ Selos usados neste README (ver [Cânone §6](./paradigma/00-canone/IDD-CANONE.md
 
 ---
 
+## Acessos públicos
+
+- [Portal de divulgação do Paradigma IDD](https://eliezerrosa.github.io/idd-ide/portal/): canal, Trilha Essencial e Trilha Pro.
+- [PWA da Fase 0](https://eliezerrosa.github.io/idd-ide/pwa/): interface do fluxo real. A execução usa a [ponte local do CLI](docs/PWA-FASE0.md); o GitHub Pages não executa o CLI.
+
 ## 🎓 Cursos Interativos Gratuitos (Online & 1 Arquivo HTML Offline) + YouTube
 
 | Trilha | Acesso Online (sem cadastro) | Download 1 Arquivo Offline (`.html`) | Vídeo Tour (YouTube) |
@@ -142,7 +147,7 @@ idd-ide/
 ├── cli/                          # CLI `idd` (28 comandos, 40 suítes / 1.103 testes)
 ├── extensions/idd-core/          # extensão VS Code + servidor LSP (experimental)
 ├── packages/vscode-extension/    # protótipo alternativo de UI (experimental)
-├── packages/idd-ui-pwa/          # maquete de UI (dados fixos)
+├── packages/idd-ui-pwa/          # PWA: laboratório da Fase 0 com ponte local e demonstração
 ├── schemas/                      # JSON Schema do .intent.yaml
 └── docs/                         # arquitetura, roadmap, pareceres
 ```

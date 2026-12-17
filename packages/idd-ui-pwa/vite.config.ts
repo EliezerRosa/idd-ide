@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { fase0Plugin } from './server/fase0';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import * as fs from 'node:fs';
@@ -237,22 +238,30 @@ function loadRepoContracts(): UiContractItem[] {
   return items;
 }
 
+const pagesBase = '/idd-ide/pwa/';
+const pagesBuild = process.env.IDD_PWA_BUILD_PAGES === '1';
+
 export default defineConfig({
+  base: pagesBuild ? pagesBase : '/',
+  server: { cors: false },
+  preview: { cors: false },
   define: {
     __IDD_WORKSPACE_CONTRACTS__: JSON.stringify(loadRepoContracts()),
   },
   plugins: [
+    fase0Plugin(path.resolve(__dirname, '../..')),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'IDD IDE UI Lab',
+        name: 'IDD-IDE · Fase 0',
         short_name: 'IDD UI',
-        description: 'Intent Driven Development UI preview',
+        description: 'Laboratório da Fase 0 com execução via CLI local',
+        lang: 'pt-BR',
         theme_color: '#10231f',
         background_color: '#f4f1e8',
         display: 'standalone',
-        icons: [{ src: '/idd-mark.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        icons: [{ src: 'idd-mark.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
     }),
   ],

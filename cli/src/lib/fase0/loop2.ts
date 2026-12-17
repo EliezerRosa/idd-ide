@@ -316,7 +316,7 @@ export interface ResultadoEtapa {
 }
 
 export function aplicarRodadaEtapa<S extends SaidaComum>(
-  p: CasoPaths, caso: string, et: Etapa<S>, n: number, r: RespostasEtapa, saida: S, data: string,
+  p: CasoPaths, caso: string, et: Etapa<S>, n: number, r: RespostasEtapa, saida: S, data: string, autor = 'Eliézer Rosa',
 ): ResultadoEtapa {
   if (r.decisao === 'aprovar') {
     const erro = et.validar(r.artefato);
@@ -329,7 +329,7 @@ export function aplicarRodadaEtapa<S extends SaidaComum>(
   const novas: string[] = [];
   const registrar = (marcada: boolean, alvo: string, campos: string): void => {
     const raw = `- [${marcada ? 'x' : ' '}] ${fmtDecisaoId(contador++)} · ${ref}/${alvo} · ${campos}`;
-    novas.push(marcada ? carimbarDecisaoLinha(raw, 'Eliézer Rosa') : raw);
+    novas.push(marcada ? carimbarDecisaoLinha(raw, autor) : raw);
   };
 
   for (const q of saida.perguntas) {
@@ -366,6 +366,7 @@ export interface Loop2Opts {
   semNovaRodada?: boolean;
   provedor?: LlmProvider;
   hoje?: string;
+  autor?: string;
 }
 
 export interface Loop2Resultado {
@@ -403,7 +404,7 @@ export async function executarLoop2(opts: Loop2Opts): Promise<Loop2Resultado> {
       out.arquivo = arquivo;
       return out;
     }
-    out.aplicacao = aplicarRodadaEtapa(p, opts.caso, et, ultima, r, saida, data);
+    out.aplicacao = aplicarRodadaEtapa(p, opts.caso, et, ultima, r, saida, data, opts.autor);
     out.etapaAplicada = id;
     out.rodadaAplicada = ultima;
   }

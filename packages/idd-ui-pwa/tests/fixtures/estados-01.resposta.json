@@ -1,0 +1,7 @@
+{
+  "perguntas": [],
+  "suposicoes": [],
+  "contradicoes": [],
+  "observacoes": "Proposta do ChatGPT submetida pelo provedor manual oficial; o aceite é registrado separadamente na rodada.",
+  "artefato": "maquinas:\n  - classe: Senha\n    estados:\n      - nome: Disponivel\n        descricao: Senha existente com guiche_id nulo.\n      - nome: Atribuida\n        descricao: Senha com guiche_id preenchido e imutável para o restante deste ensaio.\n    transicoes:\n      - de: \"[*]\"\n        para: Disponivel\n        transacao: TN-00\n        guarda: Lote inicial sintético válido.\n        efeito: Cria a senha com guiche_id nulo.\n      - de: Disponivel\n        para: Atribuida\n        transacao: TN-01\n        guarda: A senha segue disponível no momento de confirmar a seleção e pertence à categoria elegível de maior precedência.\n        efeito: Preenche uma única vez Senha.guiche_id na mesma operação da seleção.\n"
+}

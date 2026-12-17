@@ -1,0 +1,18 @@
+{
+  "perguntas": [
+    {
+      "id": "P01",
+      "texto": "Como entram as senhas iniciais se o piloto não inclui emissão pela UI?",
+      "porque": "A máquina de estados precisa da transição inicial sem transformar emissão em escopo do produto.",
+      "opcoes": [
+        "Preparar um lote sintético antes do teste, somente em ambiente vazio.",
+        "Ampliar o escopo e modelar emissão de senhas no produto."
+      ],
+      "bloqueante": true
+    }
+  ],
+  "suposicoes": [],
+  "contradicoes": [],
+  "observacoes": "Proposta do ChatGPT submetida pelo provedor manual oficial; o aceite é registrado separadamente na rodada.",
+  "artefato": "atores:\n  - nome: Atendente\n    tipo: humano\n    descricao: Solicita a próxima senha no guichê.\n  - nome: CargaDeEnsaio\n    tipo: sistema\n    descricao: Carrega o lote sintético, sem emissão de senhas na UI.\ncasos_de_uso:\n  - id: UC-00\n    nome: Preparar lote inicial do ensaio\n    ator: CargaDeEnsaio\n    intencoes: []\n    transacoes:\n      - id: TN-00\n        nome: Inicializar senhas sintéticas\n        pre: [\"Ambiente de ensaio vazio, com guichês previamente cadastrados e lote de ordens distintas.\"]\n        pos: [\"Cada senha do lote existe como Disponível e tem guiche_id nulo.\"]\n        invariantes: [INV-001, INV-002]\n        altera: [Senha]\n        le: []\n  - id: UC-01\n    nome: Chamar próxima senha\n    ator: Atendente\n    intencoes: [INT-001, INT-002]\n    transacoes:\n      - id: TN-01\n        nome: Atribuir e mostrar próxima senha\n        pre: [\"Guichê cadastrado e ao menos uma senha disponível no momento da atribuição.\"]\n        pos:\n          - \"A senha de menor ordem na categoria prioritária, ou na comum se não houver prioritária, fica vinculada a exatamente um guichê e é exibida.\"\n          - \"A seleção e a atribuição são atômicas; uma solicitação que encontre a fila vazia informa isso sem gravação.\"\n        invariantes: [INV-001, INV-002, INV-003]\n        altera: [Senha.guiche_id]\n        le: [Senha.id, Senha.categoria, Senha.ordem_chegada, Guiche.id]\n"
+}

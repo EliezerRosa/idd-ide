@@ -18,10 +18,10 @@ import { LlmRefusalError, LlmTruncatedError } from '../lib/llm/index.ts';
 function ajuda(): void {
   console.log(`
   \x1b[36midd fase0 init <caso>\x1b[0m                       cria fase0/<caso>/ (fontes, rodadas, decisões, intenções, invariantes, dicionário)
-  \x1b[36midd fase0 loop1 <caso> [--sem-nova-rodada]\x1b[0m  aplica a rodada respondida, roda lint + Gate 1 e, se preciso, gera a próxima rodada
+  \x1b[36midd fase0 loop1 <caso> [--sem-nova-rodada] [--autor=...]\x1b[0m  aplica a rodada respondida, roda lint + Gate 1 e, se preciso, gera a próxima rodada
   \x1b[36midd fase0 gate1 <caso>\x1b[0m                      checklist do Gate 1 (exit 1 se não estiver verde)
   \x1b[36midd fase0 carimbar <caso> [--autor=...]\x1b[0m     carimba decisões com hash SHA-256 e autoria
-  \x1b[36midd fase0 loop2 <caso> [--sem-nova-rodada]\x1b[0m  loop 2 (MER → casos de uso → atividades → estados): aplica a rodada respondida, roda o Gate 2 e, se preciso, gera a próxima
+  \x1b[36midd fase0 loop2 <caso> [--sem-nova-rodada] [--autor=...]\x1b[0m  loop 2 (MER → casos de uso → atividades → estados): aplica a rodada respondida, roda o Gate 2 e, se preciso, gera a próxima
   \x1b[36midd fase0 gate2 <caso>\x1b[0m                      checklist do Gate 2 (exit 1 se não estiver verde)
   \x1b[36midd fase0 tsdoc <caso>\x1b[0m                      gera as anotações TSDoc dos contratos (para o @idd/eslint-plugin fiscalizar)
   \x1b[36midd fase0 export <caso> [--forcar]\x1b[0m          exporta DBML, PlantUML, SQL e spec.md (Visual Paradigm / Aider / Spec Kit)
@@ -72,9 +72,17 @@ async function faseInit(root: string, args: string[]): Promise<void> {
   info(`Coloque o material bruto em fase0/${caso}/fontes/ e rode: idd fase0 loop1 ${caso}`);
 }
 
+function autorRodada(args: string[]): string | undefined {
+  const valor = args.find(a => a.startsWith('--autor='))?.slice('--autor='.length).trim();
+  if (valor !== undefined && (!valor || valor.length > 100 || /[·|\r\n\u0000-\u001f]/u.test(valor))) {
+    throw new Error('Autor da rodada inválido.');
+  }
+  return valor;
+}
+
 async function faseLoop1(root: string, args: string[]): Promise<void> {
   const caso = nomeCaso(args, 'loop1');
-  const r = await executarLoop1({ root, caso, semNovaRodada: args.includes('--sem-nova-rodada') });
+  const r = await executarLoop1({ root, caso, semNovaRodada: args.includes('--sem-nova-rodada'), autor: autorRodada(args) });
   const rel = (f: string): string => path.relative(process.cwd(), f) || f;
 
   if (r.estado === 'aguardando-respostas') {
@@ -118,7 +126,7 @@ async function faseLoop1(root: string, args: string[]): Promise<void> {
 
 async function faseLoop2(root: string, args: string[]): Promise<void> {
   const caso = nomeCaso(args, 'loop2');
-  const r = await executarLoop2({ root, caso, semNovaRodada: args.includes('--sem-nova-rodada') });
+  const r = await executarLoop2({ root, caso, semNovaRodada: args.includes('--sem-nova-rodada'), autor: autorRodada(args) });
   const rel = (f: string): string => path.relative(process.cwd(), f) || f;
 
   if (r.estado === 'gate1-vermelho') {

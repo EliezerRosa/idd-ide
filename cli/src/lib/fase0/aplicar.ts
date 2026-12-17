@@ -47,7 +47,7 @@ function textoItem(r: PropostaShada, textoFinal: string, prefixo: 'INT' | 'INV')
   return t;
 }
 
-export function aplicarRodada(p: CasoPaths, n: number, data: string = hoje()): ResultadoAplicacao {
+export function aplicarRodada(p: CasoPaths, n: number, data: string = hoje(), autor = 'Eliézer Rosa'): ResultadoAplicacao {
   const res: ResultadoAplicacao = { jaAplicada: false, respondidas: 0, abertas: 0, aceitas: 0, rejeitadas: 0, pendentes: 0, invalidas: 0 };
   const marcador = arquivoRodada(p, n, 'aplicada');
   if (fs.existsSync(marcador)) { res.jaAplicada = true; return res; }
@@ -62,7 +62,7 @@ export function aplicarRodada(p: CasoPaths, n: number, data: string = hoje()): R
   const registrar = (marcada: boolean, ref: string, campos: string): void => {
     const raw = `- [${marcada ? 'x' : ' '}] ${fmtDecisaoId(contador++)} · ${R}/${ref} · ${campos}`;
     if (marcada) {
-      novas.push(carimbarDecisaoLinha(raw, 'Eliézer Rosa'));
+      novas.push(carimbarDecisaoLinha(raw, autor));
     } else {
       novas.push(raw);
     }

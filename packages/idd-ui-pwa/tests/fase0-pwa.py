@@ -1,0 +1,63 @@
+"""The PWA browser is the only client that changes the study during this test."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import os, re, uuid
+
+fixtures=Path(__file__).parent/'fixtures'
+case='fila-'+uuid.uuid4().hex[:8]
+base=os.getenv('IDD_TEST_UI','http://127.0.0.1:4179')
+with sync_playwright() as pw:
+    chromium=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox'])
+    page=chromium.new_page(accept_downloads=True)
+    page.set_default_timeout(12000)
+    page.goto(base)
+    real=page.locator('.real-root')
+    def btn(name):return page.get_by_role('button',name=name,exact=True)
+    page.get_by_label('Identificador do caso').fill(case)
+    page.get_by_label('Autoria declarada').fill('Curadoria de teste e2e')
+    page.get_by_label('Objetivo',exact=True).fill('Permitir que dois guichês peçam a próxima senha de uma mesma fila e exibam a senha atribuída.')
+    page.get_by_label('Invariantes propostas').fill('Uma senha nunca pode ser atribuída duas vezes. Dentro da categoria vale a ordem de chegada. Fila vazia não altera o estado.')
+    page.get_by_label('Contexto e decisões em aberto (opcional)').fill('Uma fila sintética; ordem entre categorias em aberto. Dois guichês pré-cadastrados.')
+    btn('Criar caso e iniciar Loop 1').click()
+    expect(real.get_by_text('Gate 1: não aprovado',exact=True)).to_be_visible()
+    expect(real.get_by_role('heading',name='2. Proposta assistida · Intenções e invariantes')).to_be_visible()
+    expect(btn('Gerar MER, UML e especificação')).to_have_count(0)
+    page.get_by_label('Resposta JSON do assistente').fill('isto não é JSON')
+    btn('Importar proposta e abrir curadoria').click()
+    expect(real.get_by_role('alert')).to_contain_text('objeto JSON')
+    def propose(name):
+        page.get_by_label('Resposta JSON do assistente').fill((fixtures/f'{name}-01.resposta.json').read_text())
+        btn('Importar proposta e abrir curadoria').click()
+        expect(real.get_by_role('heading',name=re.compile('^3. Curadoria'))).to_be_visible()
+    propose('rodada')
+    page.get_by_label('Resposta P01 (número da opção ou texto)').fill('1')
+    for i in range(1,10): page.get_by_label(f'Escolha PR{i:02}').select_option('aceitar')
+    page.get_by_label('Redação final PR05 (opcional)').fill('Quando o [[Atendente]] solicitar a próxima [[Senha]] em um [[Guiche]], o [[Sistema]] deve selecionar, atribuir e exibir a [[Senha]] disponível de menor ordem de chegada na categoria prioritária, se houver, ou na comum.')
+    btn('Registrar decisão no CLI').click()
+    expect(real.get_by_text('Gate 1: aprovado',exact=True)).to_be_visible()
+    expect(real.get_by_text('Gate 2: não aprovado',exact=True)).to_be_visible()
+    btn('Avançar para Loop 2').click()
+    for name,label in [('mer','MER'),('uc','Casos de uso'),('atividades','Atividades'),('estados','Estados'),('metodos','Métodos e contratos')]:
+        expect(real.get_by_role('heading',name='2. Proposta assistida · '+label)).to_be_visible()
+        propose(name)
+        if name=='uc': page.get_by_label('Resposta P01 (número da opção ou texto)').fill('1')
+        page.get_by_label('Decisão sobre o artefato').select_option('aprovar')
+        btn('Registrar decisão no CLI').click()
+    expect(real.get_by_text('Gate 2: aprovado',exact=True)).to_be_visible()
+    btn('Gerar MER, UML e especificação').click()
+    expect(btn('Ver MER · DBML')).to_be_visible()
+    btn('Ver MER · DBML').click()
+    expect(real.get_by_role('heading',name='dominio.dbml',exact=True)).to_be_visible()
+    expect(real.locator('pre').last).to_contain_text('Table Senha')
+    assert 'Guiche' in real.locator('pre').last.inner_text()
+    for name,code in [('UML · classes','class Senha'),('UML · casos de uso','Chamar próxima senha'),('UML · atividades · UC-01','TN-01'),('UML · estados · Senha','Atribuida')]:
+        with page.expect_download() as down:btn('Baixar '+name).click()
+        assert code in Path(down.value.path()).read_text()
+    btn('Ver Histórico de decisões').click()
+    expect(real.locator('pre').last).to_contain_text('autor: Curadoria de teste e2e')
+    expect(real.locator('pre').last).not_to_contain_text('autor: Eliézer Rosa')
+    page.reload()
+    page.get_by_label('Identificador do caso').fill(case)
+    btn('Abrir caso salvo').click()
+    expect(btn('Ver MER · DBML')).to_be_visible()
+    print(case+' · UI → objetivo/invariantes → pergunta → cinco rodadas de modelo → Gate 1/2 → DBML + quatro UML → reabre o caso')

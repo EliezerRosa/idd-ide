@@ -1,0 +1,7 @@
+{
+  "perguntas": [],
+  "suposicoes": [],
+  "contradicoes": [],
+  "observacoes": "Proposta do ChatGPT submetida pelo provedor manual oficial; o aceite é registrado separadamente na rodada.",
+  "artefato": "atividades:\n  - uc: UC-00\n    resumo: Carrega dados fictícios antes do teste dos guichês.\n    passos:\n      - id: P-01\n        raia: CargaDeEnsaio\n        acao: Entrega um lote sintético com ordens distintas.\n      - id: P-02\n        raia: Sistema\n        acao: Cria as senhas no estado Disponível.\n        transacao: TN-00\n        guarda: Ambiente de ensaio ainda vazio, guichês cadastrados e lote de ordens distintas.\n        senao: Recusa a carga e mantém o estado anterior.\n  - uc: UC-01\n    resumo: Pedido do atendente, atribuição atômica e exibição ou fila vazia.\n    passos:\n      - id: P-01\n        raia: Atendente\n        acao: Solicita a próxima senha no guichê.\n      - id: P-02\n        raia: Sistema\n        acao: Seleciona e vincula a senha pela política de prioridade absoluta em uma operação atômica.\n        transacao: TN-01\n        guarda: Guichê cadastrado e existência de senha disponível, avaliados na operação de atribuição.\n        senao: Não altera a fila; informa fila vazia se o guichê for válido, ou rejeita guichê desconhecido.\n      - id: P-03\n        raia: Sistema\n        acao: Exibe o identificador da senha atribuída e o guichê.\n"
+}

@@ -16,6 +16,7 @@ export interface Loop1Opts {
   /** injeção para teste; padrão: escolherProvedor() */
   provedor?: LlmProvider;
   hoje?: string;
+  autor?: string;
 }
 
 export type EstadoLoop1 =
@@ -61,7 +62,7 @@ export async function executarLoop1(opts: Loop1Opts): Promise<Loop1Resultado> {
       out.arquivo = arquivo;
       return out;
     }
-    out.aplicacao = aplicarRodada(p, ultima, data);
+    out.aplicacao = aplicarRodada(p, ultima, data, opts.autor);
     out.rodadaAplicada = ultima;
   }
 

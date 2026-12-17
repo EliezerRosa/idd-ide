@@ -1,0 +1,19 @@
+{
+  "perguntas": [],
+  "suposicoes": [],
+  "contradicoes": [],
+  "observacoes": "Proposta do ChatGPT submetida pelo provedor manual oficial; o aceite é registrado separadamente na rodada.",
+  "modelo": "classDiagram\n  class Guiche {\n    +uuid id PK\n  }\n  class Senha {\n    +uuid id PK\n    +integer ordem_chegada UK\n    +string categoria\n    +uuid guiche_id FK(Guiche.id) ?\n  }\n  Guiche \"1\" --> \"N\" Senha : recebe em chamadas sucessivas\n  %% DF Senha: ordem_chegada -> id\n",
+  "rastreio": [
+    {
+      "classe": "Guiche",
+      "termo": "Guiche",
+      "justificativa": "Identifica o posto previamente cadastrado."
+    },
+    {
+      "classe": "Senha",
+      "termo": "Senha",
+      "justificativa": "Uma linha por senha; ordem única; FK opcional para um único guichê."
+    }
+  ]
+}

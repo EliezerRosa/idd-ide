@@ -1,0 +1,144 @@
+{
+  "perguntas": [
+    {
+      "id": "P01",
+      "texto": "Qual categoria deve prevalecer quando houver uma senha comum e uma prioritária disponíveis?",
+      "porque": "A ordem de chegada só desempata dentro de uma mesma categoria; falta a regra entre categorias.",
+      "opcoes": [
+        "Prioridade absoluta: a categoria prioritária precede a comum enquanto houver senha prioritária.",
+        "Alternar categorias enquanto ambas tiverem senhas."
+      ],
+      "bloqueante": true
+    }
+  ],
+  "propostas": [
+    {
+      "id": "PR01",
+      "tipo": "termo",
+      "alvo": "Senha",
+      "texto": "Registro da chegada de uma pessoa à fila; contém categoria, ordem de chegada e, depois da chamada, o guichê atribuído.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "Registro da chegada de uma pessoa à fila; contém categoria, ordem de chegada e, depois da chamada, o guichê atribuído.",
+        "kind": "entity",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR02",
+      "tipo": "termo",
+      "alvo": "Guiche",
+      "texto": "Posto previamente cadastrado de onde o atendente solicita a próxima senha.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "Posto previamente cadastrado de onde o atendente solicita a próxima senha.",
+        "kind": "entity",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR03",
+      "tipo": "termo",
+      "alvo": "Atendente",
+      "texto": "Pessoa que solicita a próxima senha a partir de um guichê.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "Pessoa que solicita a próxima senha a partir de um guichê.",
+        "kind": "role",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR04",
+      "tipo": "termo",
+      "alvo": "Sistema",
+      "texto": "Serviço que seleciona, atribui e informa a próxima senha.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "Serviço que seleciona, atribui e informa a próxima senha.",
+        "kind": "service",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR05",
+      "tipo": "intencao",
+      "alvo": "INT-001",
+      "texto": "Quando o [[Atendente]] solicitar a próxima [[Senha]] em um [[Guiche]], o [[Sistema]] deve selecionar e atribuir a próxima [[Senha]] disponível segundo a política decidida.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "",
+        "kind": "",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR06",
+      "tipo": "intencao",
+      "alvo": "INT-002",
+      "texto": "Quando não houver [[Senha]] disponível, o [[Sistema]] deve informar que a fila está vazia.",
+      "tipoInvariante": "",
+      "termo": {
+        "definicao": "",
+        "kind": "",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR07",
+      "tipo": "invariante",
+      "alvo": "INV-001",
+      "texto": "Uma [[Senha]] nunca pode ser atribuída uma segunda vez, mesmo sob solicitações simultâneas de dois [[Guiche]]s.",
+      "tipoInvariante": "unicidade",
+      "termo": {
+        "definicao": "",
+        "kind": "",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR08",
+      "tipo": "invariante",
+      "alvo": "INV-002",
+      "texto": "Dentro de cada categoria, a [[Senha]] disponível com a menor ordem de chegada sempre deve preceder as demais.",
+      "tipoInvariante": "temporal",
+      "termo": {
+        "definicao": "",
+        "kind": "",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    },
+    {
+      "id": "PR09",
+      "tipo": "invariante",
+      "alvo": "INV-003",
+      "texto": "Se não houver [[Senha]] disponível, a chamada não pode alterar o estado da fila.",
+      "tipoInvariante": "estado",
+      "termo": {
+        "definicao": "",
+        "kind": "",
+        "aliases": [],
+        "proibidos": []
+      },
+      "justificativa": "Objetivo, invariantes e recorte da fonte 01."
+    }
+  ],
+  "contradicoes": [],
+  "observacoes": "Proposta do ChatGPT submetida pelo provedor manual oficial; decisões separadas no Markdown."
+}
