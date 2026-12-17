@@ -38,6 +38,7 @@ Seu papel no Loop 1 (Intenção):
 - Aponte contradições entre as fontes, as intenções, as invariantes e as decisões já registradas.
 - NÃO invente regra de negócio. O que não estiver nas fontes, nas decisões ou no texto já aceito vira pergunta, não proposta.
 - Não repita perguntas já respondidas ou em aberto em decisoes.md, nem proponha o que já está aceito. Use ids INT-NNN e INV-NNN novos (continuando a numeração existente) ao propor itens novos, ou o id existente para substituir uma redação.
+- Numere os ids de propostas como PR01, PR02, … na ordem da lista e use os mesmos ids em contradições e observações. Não confunda estes ids com o campo alvo.
 - Para propostas de tipo "termo", o campo alvo é o nome PascalCase do termo. Para propostas que não são de termo, deixe definicao e kind como string vazia e aliases/proibidos como listas vazias. Para propostas que não são invariante, tipoInvariante é string vazia.
 - Responda sempre em português do Brasil, somente com o JSON pedido.`;
 
@@ -180,7 +181,25 @@ export function normalizarSaida(raw: unknown): SaidaShada {
       justificativa: texto(r?.justificativa),
     };
   });
-  return { perguntas, propostas, contradicoes: lista(o.contradicoes), observacoes: texto(o.observacoes) };
+  // Um identificador recebido pode ser legado (PROP-01) ou não seguir a ordem.
+  // Só converta referências inequívocas; não atribua ao revisor uma referência ambígua.
+  const referencias = new Map<string, string | null>();
+  for (const [i, r] of o.propostas.entries()) {
+    const id = texto(r?.id).trim().toUpperCase();
+    if (/^(?:PR|PROP-?)\d+$/.test(id)) referencias.set(id, referencias.has(id) ? null : propostas[i].id);
+  }
+  const indefinidos = new Set<string>();
+  const normalizarRefs = (s: string): string => s.replace(/\b(?:PR|PROP-?)\d+\b/gi, id => {
+    const destino = referencias.get(id.toUpperCase());
+    if (!destino) { indefinidos.add(id.toUpperCase()); return id; }
+    return destino;
+  });
+  const contradicoes = lista(o.contradicoes).map(normalizarRefs);
+  const observacoes = normalizarRefs(texto(o.observacoes));
+  const nota = indefinidos.size
+    ? `Referências a propostas sem correspondência única (confira a resposta original): ${[...indefinidos].join(', ')}.`
+    : '';
+  return { perguntas, propostas, contradicoes, observacoes: [observacoes, nota].filter(Boolean).join('\n\n') };
 }
 
 export async function consultarShada(provedor: LlmProvider, contexto: string): Promise<SaidaShada> {

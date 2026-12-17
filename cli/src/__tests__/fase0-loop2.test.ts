@@ -59,6 +59,7 @@ describe('Gate 2 · MER', () => {
     const g = avaliarGate2(caso());
     expect(g.verde).toBe(false);
     expect(g.criterios.find(c => c.id === 'a')!.detalhe).toBe('arquivo ausente');
+    expect(g.criterios.find(c => c.id === 'b')).toMatchObject({ ok: false, detalhe: 'modelo ausente; cobertura não avaliada' });
   });
 
   it('verde com modelo em BCNF que cobre os termos entity/aggregate', () => {

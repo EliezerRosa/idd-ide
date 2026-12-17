@@ -80,7 +80,8 @@ export function aplicarRodada(p: CasoPaths, n: number, data: string = hoje(), au
   for (const r of saida.propostas) {
     const d = resp.propostas[r.id] ?? { decisao: null, textoFinal: '' };
     if (d.decisao === 'rejeitar') {
-      registrar(true, r.id, `proposta rejeitada: ${r.alvo || r.tipo} (${data})`);
+      const motivo = d.motivo ? ' — motivo: ' + achatar(d.motivo).replaceAll('·', '•') : '';
+      registrar(true, r.id, `proposta rejeitada: ${r.alvo || r.tipo}${motivo} (${data})`);
       res.rejeitadas++;
     } else if (d.decisao === null) {
       registrar(false, r.id, `não-bloqueante · proposta pendente: ${r.alvo || r.tipo}`);

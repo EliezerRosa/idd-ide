@@ -31,6 +31,22 @@ describe('rodada — render e leitura', () => {
     expect(saida.propostas.map(r => r.id)).toEqual(['PR01', 'PR02', 'PR03', 'PR04', 'PR05', 'PR06']);
   });
 
+  it('remapeia referências legadas inequívocas e avisa sobre identificadores ambíguos', () => {
+    const r = normalizarSaida({
+      ...saida,
+      propostas: [
+        { ...saida.propostas[0], id: 'PROP-16' },
+        { ...saida.propostas[1], id: 'PR09' },
+        { ...saida.propostas[2], id: 'PR09' },
+      ],
+      contradicoes: ['Compare PROP-16 e PR09.'],
+      observacoes: 'Confirme PROP-16 e PROP-99.',
+    });
+    expect(r.contradicoes).toEqual(['Compare PR01 e PR09.']);
+    expect(r.observacoes).toContain('Confirme PR01 e PROP-99.');
+    expect(r.observacoes).toContain('sem correspondência única (confira a resposta original): PR09, PROP-99');
+  });
+
   it('renderiza o formato esperado', () => {
     const md = renderRodada('racha', 1, saida);
     expect(md).toContain('# Rodada 01 — racha');
@@ -142,6 +158,19 @@ describe('aplicação da rodada', () => {
     const ds = lerDecisoes(dec);
     expect(ds.filter(d => !d.marcada && d.bloqueante).map(d => d.id)).toEqual(['D-002']);
     expect(ds.map(d => d.id)).toEqual(['D-001', 'D-002', 'D-003', 'D-004', 'D-005', 'D-006', 'D-007', 'D-008', 'D-009']);
+  });
+
+  it('persiste o motivo humano da rejeição e o inclui no hash canônico', () => {
+    const p = prepararRodada(md => md.replace(
+      /(### PR05 ·[\s\S]*?)\[ \] rejeitar([\s\S]*?\*\*Motivo da rejeição \(opcional\):\*\*)/,
+      '$1[x] rejeitar$2 Fora do escopo · depende de decisão posterior.',
+    ));
+    aplicarRodada(p, 1, '2026-10-27', 'Curadoria de teste');
+    const dec = lerTexto(p.decisoes);
+    expect(dec).toContain('proposta rejeitada: INT-009 — motivo: Fora do escopo • depende de decisão posterior.');
+    expect(lerDecisoes(dec).find(d => d.marcada)?.hashValido).toBe(true);
+    expect(lerDecisoes(dec.replace('Fora do escopo', 'Outro motivo')).find(d => d.marcada)?.hashValido).toBe(false);
+    expect(lerTexto(p.intencoes)).not.toContain('INT-009');
   });
 
   it('substitui a linha existente do alvo e atualiza termo existente', () => {

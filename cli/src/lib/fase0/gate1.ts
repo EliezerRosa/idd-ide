@@ -57,7 +57,7 @@ export function avaliarGate1(p: CasoPaths, diag: DiagnosticosCaso = lintCaso(p))
   const b: CriterioGate = {
     id: 'b', descricao: 'toda invariante tem id, tipo válido e enunciado testável',
     ok: ruins.size === 0,
-    detalhe: ruins.size === 0 ? `${itensInv.length} invariante(s) válida(s)` : `${ruins.size} invariante(s) com problema (linhas ${[...ruins].sort((x, y) => x - y).join(', ')})`,
+    detalhe: ruins.size === 0 ? (itensInv.length ? `${itensInv.length} invariante(s) válida(s)` : 'nenhuma para validar; mínimo exigido em (d)') : `${ruins.size} invariante(s) com problema (linhas ${[...ruins].sort((x, y) => x - y).join(', ')})`,
   };
 
   // (c) integridade criptográfica SHA-256 e nenhuma decisão bloqueante em aberto

@@ -83,6 +83,8 @@ describe('Gate 1', () => {
   it('vermelho (d): sem intenções ou sem invariantes', () => {
     const p = caso({ int: '', inv: '' });
     const g = avaliarGate1(p);
+    expect(crit(g, 'b').ok).toBe(true);
+    expect(crit(g, 'b').detalhe).toBe('nenhuma para validar; mínimo exigido em (d)');
     expect(crit(g, 'd').ok).toBe(false);
     expect(crit(g, 'd').detalhe).toBe('0 intenção(ões), 0 invariante(s)');
     expect(g.verde).toBe(false);

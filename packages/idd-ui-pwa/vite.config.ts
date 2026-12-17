@@ -249,6 +249,11 @@ export default defineConfig({
     __IDD_WORKSPACE_CONTRACTS__: JSON.stringify(loadRepoContracts()),
   },
   plugins: [
+    {
+      name: 'idd-canonical-root',
+      // O Vite resolve o HTML pelo caminho físico. Use a mesma raiz antes de emitir os assets.
+      config: ({ root }) => ({ root: fs.realpathSync(root ?? __dirname) }),
+    },
     fase0Plugin(path.resolve(__dirname, '../..')),
     react(),
     VitePWA({

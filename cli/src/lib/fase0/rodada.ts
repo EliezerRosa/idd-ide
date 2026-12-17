@@ -35,7 +35,7 @@ export function renderRodada(caso: string, n: number, saida: SaidaShada): string
     }
     L.push('');
     if (r.justificativa) L.push(`Justificativa: ${r.justificativa}`, '');
-    L.push('**Decisão:** [ ] aceitar  [ ] rejeitar', '', '**Texto final (opcional):**', '');
+    L.push('**Decisão:** [ ] aceitar  [ ] rejeitar', '', '**Texto final (opcional):**', '', '**Motivo da rejeição (opcional):**', '');
   }
 
   L.push('## Contradições', '');
@@ -47,7 +47,7 @@ export function renderRodada(caso: string, n: number, saida: SaidaShada): string
 
 // ── Leitura ────────────────────────────────────────────────────────
 
-export interface DecisaoProposta { decisao: 'aceitar' | 'rejeitar' | null; textoFinal: string }
+export interface DecisaoProposta { decisao: 'aceitar' | 'rejeitar' | null; textoFinal: string; motivo?: string }
 export interface RespostasRodada {
   /** id da pergunta -> resposta (opção numérica já resolvida para o texto) */
   respostas: Record<string, string>;
@@ -75,6 +75,7 @@ export function lerRodadaRespondida(md: string, saida: SaidaShada): RespostasRod
   const brutas: Record<string, string[]> = {};
   const decs: Record<string, DecisaoProposta> = {};
   const finais: Record<string, string[]> = {};
+  const motivos: Record<string, string[]> = {};
 
   let bloco: string | null = null;
   let captura: { alvo: string[] } | null = null;
@@ -100,6 +101,11 @@ export function lerRodadaRespondida(md: string, saida: SaidaShada): RespostasRod
       captura = { alvo: (finais[bloco] = [tf[1]]) };
       continue;
     }
+    const motivo = linha.match(/^\s*\*\*Motivo da rejeição \(opcional\):\*\*\s*(.*)$/);
+    if (motivo && bloco.startsWith('PR')) {
+      captura = { alvo: (motivos[bloco] = [motivo[1]]) };
+      continue;
+    }
     if (captura) captura.alvo.push(linha);
   }
 
@@ -111,7 +117,11 @@ export function lerRodadaRespondida(md: string, saida: SaidaShada): RespostasRod
   const propostas: Record<string, DecisaoProposta> = {};
   for (const r of saida.propostas) {
     const base = decs[r.id] ?? { decisao: null, textoFinal: '' };
-    propostas[r.id] = { decisao: base.decisao, textoFinal: (finais[r.id] ?? []).join('\n').trim() };
+    const motivo = (motivos[r.id] ?? []).join('\n').trim();
+    propostas[r.id] = {
+      decisao: base.decisao, textoFinal: (finais[r.id] ?? []).join('\n').trim(),
+      ...(base.decisao === 'rejeitar' && motivo ? { motivo } : {}),
+    };
   }
   return { respostas, propostas };
 }

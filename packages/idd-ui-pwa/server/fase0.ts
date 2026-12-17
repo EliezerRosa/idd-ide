@@ -50,6 +50,7 @@ function setOne(section: string, regex: RegExp, value: string) {
 }
 function fillRound(markdown: string, proposal: Json, body: Json, round: string) {
   const options = asObject(body.answers), choices = asObject(body.choices), edits = asObject(body.edits);
+  const reasons = asObject(body.reasons);
   const sections = markdown.split(/(?=^#{2,3} )/m);
   const by = (id: string, fn: (s: string) => string) => {
     if (!/^(P|PR)\d+$/.test(id)) throw new Invalid('Identificador inválido na rodada.', 409);
@@ -70,7 +71,15 @@ function fillRound(markdown: string, proposal: Json, body: Json, round: string) 
       by(p.id, s => {
         const result = setOne(s, /^\*\*Decisão:\*\*[^\r\n]*$/m,
           sel === 'aceitar' ? '**Decisão:** [x] aceitar  [ ] rejeitar' : '**Decisão:** [ ] aceitar  [x] rejeitar');
-        return edit && sel === 'aceitar' ? setOne(result, /^\*\*Texto final \(opcional\):\*\*[^\r\n]*$/m, '**Texto final (opcional):** ' + edit) : result;
+        if (edit && sel === 'aceitar') return setOne(result, /^\*\*Texto final \(opcional\):\*\*[^\r\n]*$/m, '**Texto final (opcional):** ' + edit);
+        if (sel === 'rejeitar' && body.reasons !== undefined) {
+          const reason = line(reasons[p.id], 'Motivo da rejeição de ' + p.id);
+          const field = /^\*\*Motivo da rejeição \(opcional\):\*\*[^\r\n]*$/m;
+          const value = '**Motivo da rejeição (opcional):** ' + reason;
+          // Rodadas criadas antes desta versão não contêm o novo campo.
+          return field.test(result) ? setOne(result, field, value) : result.trimEnd() + '\n\n' + value + '\n\n';
+        }
+        return result;
       });
     }
   } else {
@@ -108,10 +117,10 @@ export function fase0Plugin(repo: string): Plugin {
     return true;
   }
 
-  function run(cmd: string, id: string, autor?: string) {
+  function run(cmd: string, id: string, autor?: string, extra: string[] = []) {
     if (!fs.existsSync(cli)) throw new Invalid('O CLI local ainda não foi compilado. Execute npm run build em cli.', 503);
     try {
-      const raw = execFileSync(process.execPath, [cli, 'fase0', cmd, id, ...(autor ? ['--autor=' + autor] : [])],
+      const raw = execFileSync(process.execPath, [cli, 'fase0', cmd, id, ...(autor ? ['--autor=' + autor] : []), ...extra],
         { cwd: workspace, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024, env: { ...process.env, IDD_LLM: 'manual', ANTHROPIC_API_KEY: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
       return { code: 0, text: clean(raw) };
     } catch (error) {
@@ -119,8 +128,8 @@ export function fase0Plugin(repo: string): Plugin {
       return { code: e.status ?? 124, text: clean([e.stdout, e.stderr].filter(Boolean).join('\n')) || 'A execução local não retornou diagnóstico.' };
     }
   }
-  function checked(cmd: string, id: string, autor?: string) {
-    const result = run(cmd, id, autor);
+  function checked(cmd: string, id: string, autor?: string, extra: string[] = []) {
+    const result = run(cmd, id, autor, extra);
     if (result.code !== 0) throw new Invalid(result.text, 422);
     return result.text;
   }
@@ -139,7 +148,7 @@ export function fase0Plugin(repo: string): Plugin {
     if (!ensureWorkspace(false)) return { exists: false };
     ensureTree(dir);
     if (!fs.existsSync(path.join(dir, 'fontes', 'pwa.md'))) return { exists: false };
-    const g1 = run('gate1', id), g2 = run('gate2', id);
+    const g1 = run('gate1', id), g2 = g1.code === 0 ? run('gate2', id) : undefined;
     const list = fs.readdirSync(path.join(dir, 'rodadas')).sort();
     const notApplied = (r: string) => !list.includes(r + '.aplicada');
     const hasRound = (r: string) => list.includes(r + '.json') && list.includes(r + '.md');
@@ -148,8 +157,12 @@ export function fase0Plugin(repo: string): Plugin {
     const fp = (n: string) => path.join(dir, 'rodadas', n);
     const sanitize = (s: string) => s.split(workspace + path.sep).join('');
     const history = read(path.join(dir, 'decisoes.md')).split(/\r?\n/).filter(l => /^- \[[ x]\] D-\d+/.test(l));
-    const artifacts = g1.code === 0 && g2.code === 0 && fs.existsSync(path.join(dir, 'exportacoes', 'spec.md')) ? artifactList(dir) : {};
-    return { exists: true, gate1: g1, gate2: g2, history, artifacts,
+    const applied = list.filter(n => n.endsWith('.aplicada')).map(n => n.slice(0, -9)).filter(r => ROUND.test(r));
+    const last = applied.filter(r => roundStage(r) === 'rodada').sort((a, b) => Number(a.slice(7)) - Number(b.slice(7))).at(-1);
+    const ref = last ? 'R' + last.slice(7) + '/' : '';
+    const saved = last ? { round: last, decisions: history.filter(line => line.startsWith('- [x]') && line.split(' · ', 2)[1]?.startsWith(ref)).length } : undefined;
+    const artifacts = g1.code === 0 && g2?.code === 0 && fs.existsSync(path.join(dir, 'exportacoes', 'spec.md')) ? artifactList(dir) : {};
+    return { exists: true, gate1: g1, gate2: g2, history, artifacts, applied, saved,
       pending: draft ? { id: draft, proposal: JSON.parse(read(fp(draft + '.json'))), markdown: read(fp(draft + '.md')) } : null,
       request: !draft && feedback ? { id: feedback, prompt: sanitize(read(fp(feedback + '.pedido.md'))) } : null };
   }
@@ -233,15 +246,36 @@ export function fase0Plugin(repo: string): Plugin {
             try { message = checked(roundStage(r.id) === 'rodada' ? 'loop1' : 'loop2', id); }
             catch (e) { fs.unlinkSync(f); throw e; }
           } else if (action === 'review') {
+            if (typeof data.round === 'string' && s.applied?.includes(data.round)) {
+              json(res, 200, { ...s, message: 'Esta rodada já foi registrada. Nenhuma decisão foi alterada.' });
+              return;
+            }
             const r = s.pending;
-            if (!r || data.round !== r.id) throw new Invalid('Rodada desatualizada.', 409);
+            if (!r || data.round !== r.id) throw new Invalid('Rodada desatualizada. Reabra o caso antes de tentar novamente.', 409);
             const author = bounded(data.author, 'Autor', 100);
             if (/[·|\u0000-\u001f]/u.test(author)) throw new Invalid('Autor inválido.');
             const f = path.join(stages, r.id + '.md');
             const filled = fillRound(r.markdown, r.proposal, data, r.id);
+            const isLoop1 = roundStage(r.id) === 'rodada';
+            const marker = path.join(stages, r.id + '.aplicada');
+            // O Loop 1 altera estes quatro arquivos antes de gravar o marcador.
+            // Não misture a gravação da revisão com a geração da próxima rodada.
+            const before = isLoop1 ? ['intencoes.md', 'invariantes.md', 'dicionario.json', 'decisoes.md']
+              .map(name => { const full = path.join(dir, name); return [full, read(full)] as const; }) : [];
             atomic(f, filled);
-            try { message = checked(roundStage(r.id) === 'rodada' ? 'loop1' : 'loop2', id, author); }
-            catch (e) { if (!fs.existsSync(path.join(stages, r.id + '.aplicada'))) atomic(f, r.markdown); throw e; }
+            try {
+              message = checked(isLoop1 ? 'loop1' : 'loop2', id, author, isLoop1 ? ['--sem-nova-rodada'] : []);
+              if (isLoop1 && !fs.existsSync(marker)) throw new Invalid('O CLI não confirmou a aplicação da rodada. As alterações não foram mantidas.', 422);
+            } catch (e) {
+              if (!fs.existsSync(marker)) {
+                for (const [full, original] of before) if (read(full) !== original) atomic(full, original);
+                atomic(f, r.markdown);
+                throw e;
+              }
+              if (!isLoop1) throw e;
+              message = 'A rodada foi registrada, mas a execução não terminou normalmente. '
+                + (e instanceof Invalid ? e.message : 'Confira os diagnósticos abaixo antes de avançar.');
+            }
           } else if (action === 'export') {
             // Native export is itself gated; no --forcar path.
             message = checked('export', id);

@@ -86,7 +86,7 @@ export function avaliarGate2(p: CasoPaths): Gate2Resultado {
   const b: CriterioGate2 = {
     id: 'b', etapa: 'mer', descricao: 'todo termo entity/aggregate do dicionário tem classe homônima',
     ok: classes.length > 0 && faltando.length === 0,
-    detalhe: faltando.length ? `sem classe: ${faltando.join(', ')}` : 'todos presentes',
+    detalhe: !texto ? 'modelo ausente; cobertura não avaliada' : !classes.length ? 'sem classes concretas; cobertura não avaliada' : faltando.length ? `sem classe: ${faltando.join(', ')}` : 'todos presentes',
   };
   const conhecidos = new Set(dic.terms.flatMap(t => [t.term, ...t.aliases]).map(x => x.toLowerCase()));
   const fora = classes.filter(e => !conhecidos.has(e.name.toLowerCase())).map(e => e.name);
